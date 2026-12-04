@@ -1,0 +1,7 @@
+region: us-east-1
+instance_type: ml.g5.xlarge
+instance_count: 1
+volume_size_gb: 30
+max_runtime_seconds: 1800
+max_wait_seconds: 3600
+spot: false

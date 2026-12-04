@@ -1,0 +1,13 @@
+model: google/flan-t5-base
+revision: main
+data_dir: data/prepared/cnn_dailymail
+output_dir: artifacts/models/latest
+checkpoint_dir: artifacts/checkpoints
+max_input_tokens: 512
+max_target_tokens: 128
+learning_rate: 0.00005
+epochs: 1
+batch_size: 1
+gradient_accumulation_steps: 8
+save_steps: 100
+seed: 42

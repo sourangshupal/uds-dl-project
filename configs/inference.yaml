@@ -1,0 +1,4 @@
+model_path: artifacts/models/latest
+max_input_tokens: 512
+max_new_tokens: 128
+num_beams: 4

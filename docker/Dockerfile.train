@@ -1,0 +1,11 @@
+FROM pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime
+WORKDIR /app
+COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /usr/local/bin/uv
+COPY pyproject.toml uv.lock ./
+COPY src ./src
+RUN uv sync --locked --no-dev
+COPY configs ./configs
+COPY docker/train-entrypoint.sh /usr/local/bin/train-entrypoint
+RUN chmod +x /usr/local/bin/train-entrypoint
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
+ENTRYPOINT ["/usr/local/bin/train-entrypoint"]
