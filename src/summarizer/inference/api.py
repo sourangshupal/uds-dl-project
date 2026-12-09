@@ -4,14 +4,22 @@ from fastapi import FastAPI, HTTPException
 from summarizer.config import load_config
 from summarizer.inference.predictor import InvalidInput, Summarizer
 from summarizer.inference.schemas import SummarizeRequest, SummarizeResponse
+from summarizer.observability import flush_observability, instrument_api
+import logfire
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     cfg = load_config(os.environ.get("INFERENCE_CONFIG", "configs/inference.yaml"))
     app.state.predictor = Summarizer(os.environ.get("MODEL_PATH", cfg["model_path"]), cfg["max_input_tokens"], cfg["max_new_tokens"], cfg["num_beams"])
-    yield
+    logfire.info("Inference model loaded")
+    try:
+        yield
+    finally:
+        logfire.info("Inference service stopped")
+        flush_observability()
 
 app = FastAPI(title="News Summarizer", lifespan=lifespan)
+instrument_api(app)
 
 @app.get("/health")
 def health():
@@ -20,8 +28,11 @@ def health():
 @app.post("/summarize", response_model=SummarizeResponse)
 def summarize(request: SummarizeRequest):
     try:
-        return app.state.predictor.summarize(request.text)
+        result = app.state.predictor.summarize(request.text)
+        logfire.info("Summary generated", input_tokens=result["input_tokens"], chunk_count=result["chunk_count"], generation_seconds=result["generation_seconds"])
+        return result
     except InvalidInput as exc:
+        logfire.warning("Summary input rejected")
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 

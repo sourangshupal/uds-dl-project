@@ -26,3 +26,6 @@ curl -X POST http://localhost:8000/summarize -H 'Content-Type: application/json'
 `GET /health` is available after the model loads. Long inputs are split into token-sized chunks, each summarized independently; chunk summaries are concatenated. The response includes the chunk count.
 
 For cloud training see [SageMaker instructions](docs/sagemaker.md). No cloud resources are created by the default workflow.
+
+Optional Logfire instrumentation is described in [observability](docs/observability.md).
+For W&B, Hugging Face credentials, DVC, and curated quality review, see [experiments](docs/experiments.md).

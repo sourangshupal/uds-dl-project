@@ -5,8 +5,18 @@ from pathlib import Path
 import torch
 from datasets import load_from_disk
 from transformers import (AutoModelForSeq2SeqLM, AutoTokenizer, DataCollatorForSeq2Seq,
-                          Seq2SeqTrainer, Seq2SeqTrainingArguments, set_seed)
+                          Seq2SeqTrainer, Seq2SeqTrainingArguments, TrainerCallback, set_seed)
 from summarizer.config import load_config
+from summarizer.observability import observed
+from summarizer.training.tracking import wandb_enabled
+import logfire
+
+
+class LogfireTrainerCallback(TrainerCallback):
+    def on_log(self, args, state, control, logs=None, **kwargs):
+        if state.is_world_process_zero and logs:
+            metrics = {key: value for key, value in logs.items() if isinstance(value, (int, float)) and not isinstance(value, bool)}
+            logfire.info("Training metrics", step=state.global_step, metrics=metrics)
 
 
 def train(cfg: dict, resume: bool = False) -> None:
@@ -20,8 +30,9 @@ def train(cfg: dict, resume: bool = False) -> None:
         return inputs
     tokens = dataset.map(tokenize, batched=True, remove_columns=dataset["train"].column_names)
     cuda = torch.cuda.is_available()
-    args = Seq2SeqTrainingArguments(output_dir=cfg["checkpoint_dir"], num_train_epochs=cfg["epochs"], learning_rate=cfg["learning_rate"], per_device_train_batch_size=cfg["batch_size"], per_device_eval_batch_size=cfg["batch_size"], gradient_accumulation_steps=cfg["gradient_accumulation_steps"], eval_strategy="epoch", save_strategy="steps", save_steps=cfg["save_steps"], save_total_limit=2, logging_steps=10, fp16=cuda, report_to="none", seed=cfg["seed"])
-    trainer = Seq2SeqTrainer(model=model, args=args, train_dataset=tokens["train"], eval_dataset=tokens["validation"], processing_class=tokenizer, data_collator=DataCollatorForSeq2Seq(tokenizer, model=model))
+    args = Seq2SeqTrainingArguments(output_dir=cfg["checkpoint_dir"], num_train_epochs=cfg["epochs"], learning_rate=cfg["learning_rate"], per_device_train_batch_size=cfg["batch_size"], per_device_eval_batch_size=cfg["batch_size"], gradient_accumulation_steps=cfg["gradient_accumulation_steps"], eval_strategy="epoch", save_strategy="steps", save_steps=cfg["save_steps"], save_total_limit=2, logging_steps=10, fp16=cuda, report_to="wandb" if wandb_enabled() else "none", seed=cfg["seed"])
+    logfire.info("Training started", model=cfg["model"], epochs=cfg["epochs"], train_examples=len(tokens["train"]), validation_examples=len(tokens["validation"]), batch_size=cfg["batch_size"], gradient_accumulation_steps=cfg["gradient_accumulation_steps"], learning_rate=cfg["learning_rate"])
+    trainer = Seq2SeqTrainer(model=model, args=args, train_dataset=tokens["train"], eval_dataset=tokens["validation"], processing_class=tokenizer, data_collator=DataCollatorForSeq2Seq(tokenizer, model=model), callbacks=[LogfireTrainerCallback()])
     trainer.train(resume_from_checkpoint=True if resume else None)
     trainer.save_model(cfg["output_dir"])
     tokenizer.save_pretrained(cfg["output_dir"])
@@ -29,6 +40,7 @@ def train(cfg: dict, resume: bool = False) -> None:
     print(f"Model saved to {cfg['output_dir']}")
 
 
+@observed("model training")
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/train.yaml")

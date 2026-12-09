@@ -11,7 +11,8 @@ class Summarizer:
     def __init__(self, model_path: str, max_input_tokens: int = 512, max_new_tokens: int = 128, num_beams: int = 4):
         self.tokenizer = AutoTokenizer.from_pretrained(model_path)
         self.model = AutoModelForSeq2SeqLM.from_pretrained(model_path)
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+        self.device = torch.device(device)
         self.model.to(self.device).eval()
         self.max_input_tokens, self.max_new_tokens, self.num_beams = max_input_tokens, max_new_tokens, num_beams
         self.prefix = "summarize: " if self.model.config.model_type in ("t5", "mt5") else ""

@@ -6,8 +6,12 @@ import evaluate
 import torch
 from datasets import load_from_disk
 from summarizer.inference.predictor import InvalidInput, Summarizer
+from summarizer.observability import observed
+from summarizer.training.tracking import wandb_enabled
+import logfire
 
 
+@observed("model evaluation")
 def main():
     p = argparse.ArgumentParser(description="Evaluate a seq2seq model on a held-out split")
     p.add_argument("--model", required=True)
@@ -39,6 +43,11 @@ def main():
     report = {"model": args.model, "split": args.split, "evaluated": len(results), "skipped_invalid": skipped, "rouge": metric.compute(use_stemmer=True), "total_seconds": time.perf_counter() - start, "mean_generation_seconds": sum(r["generation_seconds"] for r in results)/len(results), "peak_cuda_bytes": torch.cuda.max_memory_allocated() if torch.cuda.is_available() else None, "predictions": results}
     path = Path(args.output); path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2))
+    if wandb_enabled():
+        import wandb
+        with wandb.init(job_type="evaluation", config={"model": args.model, "split": args.split, "max_input_tokens": args.max_input_tokens}) as run:
+            run.log({**{f"eval/{key}": value for key, value in report["rouge"].items()}, "eval/evaluated": len(results), "eval/skipped_invalid": skipped, "eval/mean_generation_seconds": report["mean_generation_seconds"]})
+    logfire.info("Evaluation completed", evaluated=len(results), skipped_invalid=skipped, rouge=report["rouge"], total_seconds=report["total_seconds"], mean_generation_seconds=report["mean_generation_seconds"])
     print(json.dumps({k: v for k, v in report.items() if k != "predictions"}, indent=2))
 
 if __name__ == "__main__":

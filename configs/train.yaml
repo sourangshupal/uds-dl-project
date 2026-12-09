@@ -1,5 +1,5 @@
 model: google/flan-t5-base
-revision: main
+revision: 7bcac572ce56db69c1ea7c8af255c5d7c9672fc2
 data_dir: data/prepared/cnn_dailymail
 output_dir: artifacts/models/latest
 checkpoint_dir: artifacts/checkpoints

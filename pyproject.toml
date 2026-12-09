@@ -3,7 +3,25 @@ name = "uds-summarizer"
 version = "0.1.0"
 description = "Local-first news summarization with SageMaker training"
 requires-python = ">=3.12,<3.13"
-dependencies = ["torch>=2.6,<3", "transformers>=4.51,<5", "datasets>=3.5,<5", "accelerate>=1.5,<2", "sentencepiece>=0.2", "evaluate>=0.4", "rouge-score>=0.1.2", "nltk>=3.9", "fastapi>=0.115", "uvicorn>=0.34", "pyyaml>=6", "boto3>=1.37", "safetensors>=0.5"]
+dependencies = [
+    "torch>=2.6,<3",
+    "transformers>=4.51,<5",
+    "datasets>=3.5,<5",
+    "accelerate>=1.5,<2",
+    "sentencepiece>=0.2",
+    "evaluate>=0.4",
+    "rouge-score>=0.1.2",
+    "nltk>=3.9",
+    "fastapi>=0.115",
+    "uvicorn>=0.34",
+    "pyyaml>=6",
+    "boto3>=1.37",
+    "safetensors>=0.5",
+    "logfire[fastapi]>=4,<5",
+    "python-dotenv>=1,<2",
+    "wandb>=0.21,<1",
+    "dvc>=3,<4",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.28"]
@@ -13,6 +31,7 @@ summarizer-ingest = "summarizer.data.ingest:main"
 summarizer-prepare = "summarizer.data.prepare:main"
 summarizer-train = "summarizer.training.train:main"
 summarizer-evaluate = "summarizer.training.metrics:main"
+summarizer-quality = "summarizer.training.quality:main"
 summarizer-serve = "summarizer.inference.api:main"
 summarizer-sagemaker = "summarizer.cloud.submit_job:main"
 

@@ -3,8 +3,11 @@ import json
 import time
 import boto3
 from summarizer.config import load_config
+from summarizer.observability import observed
+import logfire
 
 
+@observed("SageMaker job submission")
 def main():
     p = argparse.ArgumentParser(description="Prepare or submit a capped SageMaker training job")
     p.add_argument("--config", default="configs/sagemaker.yaml")
@@ -37,7 +40,9 @@ def main():
     if args.submit:
         client = boto3.client("sagemaker", region_name=cfg["region"])
         print(json.dumps(client.create_training_job(**job), default=str, indent=2))
+        logfire.info("SageMaker job submitted", instance_type=cfg["instance_type"], spot=cfg["spot"])
     else:
+        logfire.info("SageMaker job dry run", instance_type=cfg["instance_type"], spot=cfg["spot"])
         print("Dry run only; pass --submit to create the job.")
 
 if __name__ == "__main__":

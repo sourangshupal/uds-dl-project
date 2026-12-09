@@ -1,0 +1,57 @@
+stages:
+  ingest:
+    cmd: uv run summarizer-ingest
+    deps:
+      - configs/data.yaml
+      - src/summarizer
+      - pyproject.toml
+      - uv.lock
+    outs:
+      - data/raw/cnn_dailymail:
+          persist: true
+  prepare:
+    cmd: uv run summarizer-prepare
+    deps:
+      - configs/data.yaml
+      - data/raw/cnn_dailymail
+      - src/summarizer
+      - pyproject.toml
+      - uv.lock
+    outs:
+      - data/prepared/cnn_dailymail:
+          persist: true
+  train:
+    cmd: uv run summarizer-train
+    deps:
+      - configs/train.yaml
+      - data/prepared/cnn_dailymail
+      - src/summarizer
+      - pyproject.toml
+      - uv.lock
+    outs:
+      - artifacts/models/latest:
+          persist: true
+      - artifacts/checkpoints:
+          persist: true
+  evaluate:
+    cmd: uv run summarizer-evaluate --model artifacts/models/latest --output artifacts/evaluations/finetuned.json
+    deps:
+      - data/prepared/cnn_dailymail
+      - artifacts/models/latest
+      - src/summarizer
+      - pyproject.toml
+      - uv.lock
+    outs:
+      - artifacts/evaluations/finetuned.json:
+          persist: true
+  quality:
+    cmd: uv run summarizer-quality
+    deps:
+      - configs/quality_cases.jsonl
+      - artifacts/models/latest
+      - src/summarizer
+      - pyproject.toml
+      - uv.lock
+    outs:
+      - artifacts/evaluations/quality-review.json:
+          persist: true
