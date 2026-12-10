@@ -12,6 +12,9 @@ The authorized AWS target is profile `default`, IAM user `usd-capstone`, region
 SageMaker training role, and immutable ECR training repository; it reuses the
 existing SageMaker bucket under `uds-summarizer/`. One `ml.g5.xlarge` on-demand
 training instance has quota; the AWS Price List showed $1.408/hour at verification.
+GitHub OIDC subjects for this repository include immutable owner/repository IDs;
+the exact subject in `infra/aws-training.yaml` is required. Name-only trust was
+denied, then the scoped trust was corrected and GitHub assumed the role successfully.
 The training workflow has a four-hour hard runtime limit, not an account spending
 cap. Dataset size, secure transfer of existing service tokens to AWS, and actual
 GPU training/evaluation remained unresolved when this note was written.

@@ -9,7 +9,8 @@ Parameters:
     Default: uds-summarizer
   GitHubRepository:
     Type: String
-    Default: sourangshupal/uds-dl-project
+    Default: sourangshupal@17902554/uds-dl-project@1483503993
+    Description: Exact immutable owner and repository names and IDs in the GitHub OIDC subject
   GitHubBranch:
     Type: String
     Default: deployment/aws
