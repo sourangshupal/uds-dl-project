@@ -4,8 +4,10 @@ Status: in progress, 2026-12-10. The local `deployment/aws` branch includes CI,
 training image publishing, data preparation, bounded SageMaker training, and
 evaluation workflows, plus a SageMaker inference adapter and local contract tests.
 CloudFormation stack `uds-summarizer-training` has created scoped IAM roles, a GitHub
-OIDC provider, and an ECR training repository in `us-east-1`. Hosted workflows and
-actual GPU training remain unverified. No inference endpoint has been deployed.
+OIDC provider, and an ECR training repository in `us-east-1`. GitHub CI and the ECR
+image publishing workflow succeeded after correcting the immutable OIDC subject.
+Data preparation, GPU training, and evaluation workflows have not yet been run.
+No inference endpoint has been deployed.
 
 ## Objective and branches
 

@@ -15,6 +15,10 @@ training instance has quota; the AWS Price List showed $1.408/hour at verificati
 GitHub OIDC subjects for this repository include immutable owner/repository IDs;
 the exact subject in `infra/aws-training.yaml` is required. Name-only trust was
 denied, then the scoped trust was corrected and GitHub assumed the role successfully.
+GitHub CI passed and the training image was published to ECR at digest
+`sha256:edaccef4e3b2c9402187636fa5fcf4a2f0ec3f2d37bf87136879a22ca08b0380`
+(approximately 6.56 GB, built from commit `cff121e`). ECR image storage can incur
+ongoing charges. The non-secret GitHub image-digest variable is configured.
 The training workflow has a four-hour hard runtime limit, not an account spending
 cap. Dataset size, secure transfer of existing service tokens to AWS, and actual
 GPU training/evaluation remained unresolved when this note was written.
