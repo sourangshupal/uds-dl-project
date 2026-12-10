@@ -15,12 +15,14 @@ on:
         type: string
         default: '7200'
         required: true
+  push:
+    branches: [deployment/aws]
 permissions:
   contents: read
   id-token: write
 jobs:
   train:
-    if: github.ref == 'refs/heads/deployment/aws'
+    if: github.ref == 'refs/heads/deployment/aws' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[aws:train]'))
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -32,11 +34,20 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: us-east-1
           role-duration-seconds: 18000
+      - name: Verify image provenance
+        env:
+          IMAGE_DIGEST: ${{ inputs.image_digest || vars.TRAINING_IMAGE_DIGEST }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          tags=$(aws ecr describe-images --repository-name uds-summarizer-training --image-ids imageDigest="$IMAGE_DIGEST" --query 'imageDetails[0].imageTags' --output json)
+          image_sha=$(python -c 'import json,re,sys; tags=json.load(sys.stdin); matches=[m.group(1) for t in tags if (m:=re.fullmatch(r"git-([0-9a-f]{40})-[0-9]+-[0-9]+",t))]; assert len(set(matches)) == 1, "Missing or ambiguous image provenance"; print(matches[0])' <<< "$tags")
+          echo "IMAGE_SOURCE_SHA=$image_sha" >> "$GITHUB_ENV"
       - name: Create bounded request
         env:
-          DATA_S3: ${{ inputs.data_s3 }}
-          IMAGE_DIGEST: ${{ inputs.image_digest }}
-          MAX_RUNTIME_SECONDS: ${{ inputs.max_runtime_seconds }}
+          DATA_S3: ${{ inputs.data_s3 || vars.TRAINING_DATA_S3 }}
+          IMAGE_DIGEST: ${{ inputs.image_digest || vars.TRAINING_IMAGE_DIGEST }}
+          MAX_RUNTIME_SECONDS: ${{ inputs.max_runtime_seconds || vars.TRAINING_RUNTIME_SECONDS || '7200' }}
           DATA_BUCKET: ${{ vars.DATA_BUCKET }}
           TRAINING_REPOSITORY_URI: ${{ vars.TRAINING_REPOSITORY_URI }}
           SAGEMAKER_ROLE_ARN: ${{ vars.SAGEMAKER_ROLE_ARN }}

@@ -6,12 +6,14 @@ on:
         description: Completed uds-* SageMaker training job name
         type: string
         required: true
+  push:
+    branches: [deployment/aws]
 permissions:
   contents: read
   id-token: write
 jobs:
   evaluate:
-    if: github.ref == 'refs/heads/deployment/aws'
+    if: github.ref == 'refs/heads/deployment/aws' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[aws:evaluate]'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -20,7 +22,7 @@ jobs:
       LOGFIRE_TOKEN: ${{ secrets.LOGFIRE_TOKEN }}
       WANDB_PROJECT: uds-summarizer
       DATA_BUCKET: ${{ vars.DATA_BUCKET }}
-      JOB_NAME: ${{ inputs.job_name }}
+      JOB_NAME: ${{ inputs.job_name || vars.EVALUATE_JOB_NAME }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:

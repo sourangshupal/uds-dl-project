@@ -9,7 +9,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/create_training_request.
 
 
 def settings():
-    return {**os.environ, "MAX_RUNTIME_SECONDS": "7200", "IMAGE_DIGEST": "sha256:" + "a" * 64,
+    return {**os.environ, "MAX_RUNTIME_SECONDS": "7200", "IMAGE_DIGEST": "sha256:" + "a" * 64, "IMAGE_SOURCE_SHA": "b" * 40,
             "DATA_BUCKET": "example-bucket", "DATA_S3": "s3://example-bucket/uds-summarizer/datasets/run-1/",
             "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SHA": "a" * 40,
             "SAGEMAKER_ROLE_ARN": "arn:aws:iam::123456789012:role/training",

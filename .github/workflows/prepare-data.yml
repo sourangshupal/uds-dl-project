@@ -1,12 +1,14 @@
 name: Prepare training data
 on:
   workflow_dispatch:
+  push:
+    branches: [deployment/aws]
 permissions:
   contents: read
   id-token: write
 jobs:
   data:
-    if: github.ref == 'refs/heads/deployment/aws'
+    if: github.ref == 'refs/heads/deployment/aws' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[aws:data]'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:

@@ -5,6 +5,26 @@ This file is persistent project context for coding agents. Inspect the current t
 not a substitute for current evidence. Preserve existing user changes. Do not print,
 commit, or ask the user to paste credentials into chat.
 
+## AWS training setup update (2026-12-10)
+
+The authorized AWS target is profile `default`, IAM user `usd-capstone`, region
+`us-east-1`. Stack `uds-summarizer-training` created a scoped GitHub OIDC role,
+SageMaker training role, and immutable ECR training repository; it reuses the
+existing SageMaker bucket under `uds-summarizer/`. One `ml.g5.xlarge` on-demand
+training instance has quota; the AWS Price List showed $1.408/hour at verification.
+The training workflow has a four-hour hard runtime limit, not an account spending
+cap. Dataset size, secure transfer of existing service tokens to AWS, and actual
+GPU training/evaluation remained unresolved when this note was written.
+
+`deployment/aws` is published. GitHub requires manual dispatch workflows on the
+default branch, so AWS workflows on this deployment-only branch support explicit
+commit-message markers `[aws:publish]`, `[aws:data]`, `[aws:train]`, and
+`[aws:evaluate]`; see `deployment.md` for the required variables and costs.
+Never trigger `[aws:train]` without the requested dataset/budget/secret decisions.
+The repository is public. Do not commit `.env` or put secrets in workflow inputs,
+job environment fields, logs, image layers, or handoff notes. The SageMaker job
+receives only a secret ARN and retrieves approved tokens at process startup.
+
 ## Streamlit local interface (2026-12-10)
 
 `streamlit_app.py` is an end-user UI for the existing FastAPI service; it does not

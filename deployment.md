@@ -35,6 +35,18 @@ The exact workflow triggers and protection rules should be implemented and teste
 before use. Staging and production are separate environments, with separate
 permissions, secrets, resource names, and artifact records.
 
+GitHub only enables `workflow_dispatch` when the workflow also exists on the
+default branch. Since AWS workflows live only on `deployment/aws`, this branch
+also supports explicit push markers: `[aws:publish]`, `[aws:data]`, `[aws:train]`,
+and `[aws:evaluate]` in a deployment branch commit message. Ordinary pushes do not
+run those jobs. Configure the required repository variables before a marked push.
+`[aws:train]` creates a billable training job, so use it only for an approved run.
+For push-triggered training, set `TRAINING_DATA_S3`, `TRAINING_IMAGE_DIGEST`, and
+optionally `TRAINING_RUNTIME_SECONDS`; evaluation uses `EVALUATE_JOB_NAME`.
+The current training workflow enforces one on-demand `ml.g5.xlarge`, a four-hour
+maximum runtime, an image digest with recorded Git provenance, and a project S3
+prefix. Runtime caps limit compute time, not total account spending.
+
 ## GitHub Actions workflows
 
 1. **CI (`ci.yml`):** run on pull requests and pushes to the appropriate branches.

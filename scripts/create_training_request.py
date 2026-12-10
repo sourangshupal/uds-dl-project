@@ -13,6 +13,9 @@ def main():
     digest = e["IMAGE_DIGEST"]
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
         raise ValueError("IMAGE_DIGEST must be a sha256 digest")
+    image_commit = e["IMAGE_SOURCE_SHA"]
+    if not re.fullmatch(r"[0-9a-f]{40}", image_commit):
+        raise ValueError("IMAGE_SOURCE_SHA must be a full Git commit")
     bucket = e["DATA_BUCKET"]
     if not re.fullmatch(r"arn:aws:secretsmanager:us-east-1:[0-9]{12}:secret:uds-summarizer/training-[A-Za-z0-9]+", e["TRAINING_SECRET_ARN"]):
         raise ValueError("TRAINING_SECRET_ARN must identify the project training secret in us-east-1")
@@ -31,7 +34,7 @@ def main():
         "StoppingCondition": {"MaxRuntimeInSeconds": runtime},
         "EnableManagedSpotTraining": False,
         "Environment": {"UDS_SECRET_ARN": e["TRAINING_SECRET_ARN"], "UDS_REQUIRE_CUDA": "1", "WANDB_PROJECT": "uds-summarizer", "WANDB_LOG_MODEL": "false"},
-        "Tags": [{"Key": "Project", "Value": "uds-summarizer"}, {"Key": "GitCommit", "Value": e["GITHUB_SHA"]}],
+        "Tags": [{"Key": "Project", "Value": "uds-summarizer"}, {"Key": "ImageGitCommit", "Value": image_commit}, {"Key": "WorkflowGitCommit", "Value": e["GITHUB_SHA"]}],
     }
     with open(sys.argv[1], "w", encoding="utf-8") as f:
         json.dump(job, f, indent=2)
