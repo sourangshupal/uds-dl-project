@@ -24,7 +24,7 @@ def test_request_limits_and_secret_reference(tmp_path):
     assert job["ResourceConfig"]["InstanceType"] == "ml.g5.xlarge"
     assert job["StoppingCondition"]["MaxRuntimeInSeconds"] == 7200
     assert job["Environment"]["UDS_REQUIRE_CUDA"] == "1"
-    assert set(job["Environment"]) == {"UDS_SECRET_ARN", "UDS_REQUIRE_CUDA", "WANDB_PROJECT", "WANDB_LOG_MODEL"}
+    assert set(job["Environment"]) == {"UDS_SECRET_ARN", "UDS_REQUIRE_CUDA", "AWS_DEFAULT_REGION", "WANDB_PROJECT", "WANDB_LOG_MODEL"}
 
 
 def test_request_rejects_wrong_bucket_or_excess_runtime(tmp_path):

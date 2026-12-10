@@ -33,7 +33,7 @@ def main():
         "ResourceConfig": {"InstanceType": "ml.g5.xlarge", "InstanceCount": 1, "VolumeSizeInGB": 30},
         "StoppingCondition": {"MaxRuntimeInSeconds": runtime},
         "EnableManagedSpotTraining": False,
-        "Environment": {"UDS_SECRET_ARN": e["TRAINING_SECRET_ARN"], "UDS_REQUIRE_CUDA": "1", "WANDB_PROJECT": "uds-summarizer", "WANDB_LOG_MODEL": "false"},
+        "Environment": {"UDS_SECRET_ARN": e["TRAINING_SECRET_ARN"], "UDS_REQUIRE_CUDA": "1", "AWS_DEFAULT_REGION": "us-east-1", "WANDB_PROJECT": "uds-summarizer", "WANDB_LOG_MODEL": "false"},
         "Tags": [{"Key": "Project", "Value": "uds-summarizer"}, {"Key": "ImageGitCommit", "Value": image_commit}, {"Key": "WorkflowGitCommit", "Value": e["GITHUB_SHA"]}],
     }
     with open(sys.argv[1], "w", encoding="utf-8") as f:
