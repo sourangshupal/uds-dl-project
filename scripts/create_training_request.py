@@ -17,7 +17,7 @@ def main():
     if not re.fullmatch(r"[0-9a-f]{40}", image_commit):
         raise ValueError("IMAGE_SOURCE_SHA must be a full Git commit")
     bucket = e["DATA_BUCKET"]
-    if not re.fullmatch(r"arn:aws:secretsmanager:us-east-1:[0-9]{12}:secret:uds-summarizer/training-[A-Za-z0-9]+", e["TRAINING_SECRET_ARN"]):
+    if not re.fullmatch(r"arn:aws:secretsmanager:us-east-1:[0-9]{12}:secret:uds-summarizer/training-[A-Za-z0-9-]+", e["TRAINING_SECRET_ARN"]):
         raise ValueError("TRAINING_SECRET_ARN must identify the project training secret in us-east-1")
     if not e["DATA_S3"].startswith(f"s3://{bucket}/uds-summarizer/datasets/"):
         raise ValueError("DATA_S3 must be under the configured dataset prefix")

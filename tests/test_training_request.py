@@ -14,7 +14,7 @@ def settings():
             "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SHA": "a" * 40,
             "SAGEMAKER_ROLE_ARN": "arn:aws:iam::123456789012:role/training",
             "TRAINING_REPOSITORY_URI": "123456789012.dkr.ecr.us-east-1.amazonaws.com/uds-summarizer-training",
-            "TRAINING_SECRET_ARN": "arn:aws:secretsmanager:us-east-1:123456789012:secret:uds-summarizer/training-Ab12Cd"}
+            "TRAINING_SECRET_ARN": "arn:aws:secretsmanager:us-east-1:123456789012:secret:uds-summarizer/training-credentials-Ab12Cd"}
 
 
 def test_request_limits_and_secret_reference(tmp_path):
