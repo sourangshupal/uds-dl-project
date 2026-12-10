@@ -58,5 +58,13 @@ jobs:
           set -euo pipefail
           job_name="uds-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           aws sagemaker create-training-job --cli-input-json file:///tmp/uds-training-job.json
-          aws sagemaker wait training-job-completed --training-job-name "$job_name"
+          while true; do
+            status=$(aws sagemaker describe-training-job --training-job-name "$job_name" --query TrainingJobStatus --output text)
+            echo "Training status: $status"
+            case "$status" in
+              Completed) break ;;
+              Failed|Stopped|Stopping) exit 1 ;;
+            esac
+            sleep 30
+          done
           aws sagemaker describe-training-job --training-job-name "$job_name" --query '{Status:TrainingJobStatus,Model:ModelArtifacts.S3ModelArtifacts,BillableSeconds:BillableTimeInSeconds}'
