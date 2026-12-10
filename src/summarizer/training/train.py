@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import torch
@@ -12,9 +13,19 @@ from summarizer.training.tracking import wandb_enabled
 import logfire
 
 
+def mixed_precision_args() -> dict:
+    cuda = torch.cuda.is_available()
+    bf16 = cuda and torch.cuda.is_bf16_supported()
+    return {"bf16": bf16, "fp16": cuda and not bf16}
+
+
 class LogfireTrainerCallback(TrainerCallback):
     def on_log(self, args, state, control, logs=None, **kwargs):
         if state.is_world_process_zero and logs:
+            for key in ("loss", "eval_loss", "grad_norm"):
+                value = logs.get(key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and not math.isfinite(value):
+                    raise RuntimeError(f"Non-finite {key} detected at step {state.global_step}; aborting training")
             metrics = {key: value for key, value in logs.items() if isinstance(value, (int, float)) and not isinstance(value, bool)}
             logfire.info("Training metrics", step=state.global_step, metrics=metrics)
 
@@ -31,8 +42,8 @@ def train(cfg: dict, resume: bool = False) -> None:
         inputs["labels"] = tokenizer(text_target=batch["highlights"], max_length=cfg["max_target_tokens"], truncation=True)["input_ids"]
         return inputs
     tokens = dataset.map(tokenize, batched=True, remove_columns=dataset["train"].column_names)
-    cuda = torch.cuda.is_available()
-    args = Seq2SeqTrainingArguments(output_dir=cfg["checkpoint_dir"], num_train_epochs=cfg["epochs"], learning_rate=cfg["learning_rate"], per_device_train_batch_size=cfg["batch_size"], per_device_eval_batch_size=cfg["batch_size"], gradient_accumulation_steps=cfg["gradient_accumulation_steps"], eval_strategy="epoch", save_strategy="steps", save_steps=cfg["save_steps"], save_total_limit=2, logging_steps=10, fp16=cuda, report_to="wandb" if wandb_enabled() else "none", seed=cfg["seed"])
+    precision = mixed_precision_args()
+    args = Seq2SeqTrainingArguments(output_dir=cfg["checkpoint_dir"], num_train_epochs=cfg["epochs"], learning_rate=cfg["learning_rate"], per_device_train_batch_size=cfg["batch_size"], per_device_eval_batch_size=cfg["batch_size"], gradient_accumulation_steps=cfg["gradient_accumulation_steps"], eval_strategy="epoch", save_strategy="steps", save_steps=cfg["save_steps"], save_total_limit=2, logging_steps=10, bf16=precision["bf16"], fp16=precision["fp16"], report_to="wandb" if wandb_enabled() else "none", seed=cfg["seed"])
     logfire.info("Training started", model=cfg["model"], epochs=cfg["epochs"], train_examples=len(tokens["train"]), validation_examples=len(tokens["validation"]), batch_size=cfg["batch_size"], gradient_accumulation_steps=cfg["gradient_accumulation_steps"], learning_rate=cfg["learning_rate"])
     trainer = Seq2SeqTrainer(model=model, args=args, train_dataset=tokens["train"], eval_dataset=tokens["validation"], processing_class=tokenizer, data_collator=DataCollatorForSeq2Seq(tokenizer, model=model), callbacks=[LogfireTrainerCallback()])
     trainer.train(resume_from_checkpoint=True if resume else None)
