@@ -1,0 +1,51 @@
+name: Run bounded SageMaker training
+on:
+  workflow_dispatch:
+    inputs:
+      data_s3:
+        description: Prepared dataset S3 prefix from the data workflow
+        type: string
+        required: true
+      image_digest:
+        description: Immutable sha256 digest from the image publish workflow
+        type: string
+        required: true
+      max_runtime_seconds:
+        description: GPU runtime limit in seconds, from 60 to 14400
+        type: string
+        default: '7200'
+        required: true
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  train:
+    if: github.ref == 'refs/heads/deployment/aws'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@00943011d9042930efac3dcd3a170e4273319bc8 # v5.1.0
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+          role-duration-seconds: 18000
+      - name: Create bounded request
+        env:
+          DATA_S3: ${{ inputs.data_s3 }}
+          IMAGE_DIGEST: ${{ inputs.image_digest }}
+          MAX_RUNTIME_SECONDS: ${{ inputs.max_runtime_seconds }}
+          DATA_BUCKET: ${{ vars.DATA_BUCKET }}
+          TRAINING_REPOSITORY_URI: ${{ vars.TRAINING_REPOSITORY_URI }}
+          SAGEMAKER_ROLE_ARN: ${{ vars.SAGEMAKER_ROLE_ARN }}
+          TRAINING_SECRET_ARN: ${{ vars.TRAINING_SECRET_ARN }}
+        run: python scripts/create_training_request.py /tmp/uds-training-job.json
+      - name: Submit and monitor training
+        run: |
+          set -euo pipefail
+          job_name="uds-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          aws sagemaker create-training-job --cli-input-json file:///tmp/uds-training-job.json
+          aws sagemaker wait training-job-completed --training-job-name "$job_name"
+          aws sagemaker describe-training-job --training-job-name "$job_name" --query '{Status:TrainingJobStatus,Model:ModelArtifacts.S3ModelArtifacts,BillableSeconds:BillableTimeInSeconds}'

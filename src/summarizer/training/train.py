@@ -20,6 +20,8 @@ class LogfireTrainerCallback(TrainerCallback):
 
 
 def train(cfg: dict, resume: bool = False) -> None:
+    if os.getenv("UDS_REQUIRE_CUDA") == "1" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA is required for this job but no working GPU is available")
     set_seed(cfg["seed"])
     tokenizer = AutoTokenizer.from_pretrained(cfg["model"], revision=cfg["revision"])
     model = AutoModelForSeq2SeqLM.from_pretrained(cfg["model"], revision=cfg["revision"])

@@ -34,3 +34,9 @@ SageMaker submission logs describe the submission process. The submitted trainin
 container does not automatically receive your local token; provision credentials in the
 container through an appropriate AWS secret mechanism if you want remote training
 telemetry. Do not place a token in the printed job request.
+
+On 2026-12-10, a synthetic FastAPI request using the local model was verified in
+the `creat-app-test/uds-dl-project` Logfire project in the US region. The trace
+contained the request span and a summary-generation event; the synthetic article
+and FastAPI argument values were absent from the inspected trace attributes. This
+verifies that local path only, not SageMaker or other deployment environments.

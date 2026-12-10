@@ -16,6 +16,8 @@ def main():
     p.add_argument("--data-s3", required=True, help="S3 prefix containing the prepared DatasetDict")
     p.add_argument("--output-s3", required=True)
     p.add_argument("--checkpoint-s3", required=True)
+    p.add_argument("--secret-arn", help="Secrets Manager ARN containing integration credentials")
+    p.add_argument("--wandb-project", default="uds-summarizer")
     p.add_argument("--job-name", default=None)
     p.add_argument("--submit", action="store_true", help="Actually create the training job; default is dry run")
     args = p.parse_args()
@@ -34,6 +36,10 @@ def main():
            "EnableManagedSpotTraining": cfg["spot"]}
     if cfg["instance_count"] != 1:
         p.error("This trainer supports one instance only")
+    if args.secret_arn:
+        if not args.secret_arn.startswith("arn:"):
+            p.error("--secret-arn must be an ARN")
+        job["Environment"] = {"UDS_SECRET_ARN": args.secret_arn, "WANDB_PROJECT": args.wandb_project, "WANDB_LOG_MODEL": "false"}
     if cfg["spot"]:
         job["StoppingCondition"]["MaxWaitTimeInSeconds"] = cfg["max_wait_seconds"]
     print(json.dumps(job, indent=2))

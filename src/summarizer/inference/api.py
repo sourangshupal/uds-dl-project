@@ -15,6 +15,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        del app.state.predictor
         logfire.info("Inference service stopped")
         flush_observability()
 

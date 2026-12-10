@@ -1,0 +1,56 @@
+name: Evaluate SageMaker model
+on:
+  workflow_dispatch:
+    inputs:
+      job_name:
+        description: Completed uds-* SageMaker training job name
+        type: string
+        required: true
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  evaluate:
+    if: github.ref == 'refs/heads/deployment/aws'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
+      LOGFIRE_TOKEN: ${{ secrets.LOGFIRE_TOKEN }}
+      WANDB_PROJECT: uds-summarizer
+      DATA_BUCKET: ${{ vars.DATA_BUCKET }}
+      JOB_NAME: ${{ inputs.job_name }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.12.5'
+      - uses: aws-actions/configure-aws-credentials@00943011d9042930efac3dcd3a170e4273319bc8 # v5.1.0
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+          role-duration-seconds: 7200
+      - name: Retrieve model and prepared data
+        run: |
+          set -euo pipefail
+          [[ "$JOB_NAME" =~ ^uds-[0-9]+-[0-9]+$ ]]
+          status=$(aws sagemaker describe-training-job --training-job-name "$JOB_NAME" --query TrainingJobStatus --output text)
+          test "$status" = Completed
+          model=$(aws sagemaker describe-training-job --training-job-name "$JOB_NAME" --query ModelArtifacts.S3ModelArtifacts --output text)
+          data=$(aws sagemaker describe-training-job --training-job-name "$JOB_NAME" --query 'InputDataConfig[0].DataSource.S3DataSource.S3Uri' --output text)
+          [[ "$model" == "s3://${DATA_BUCKET}/uds-summarizer/jobs/${JOB_NAME}/"* ]]
+          [[ "$data" == "s3://${DATA_BUCKET}/uds-summarizer/datasets/"* ]]
+          aws s3 cp "$model" /tmp/uds-model.tar.gz
+          python scripts/extract_model.py /tmp/uds-model.tar.gz artifacts/models/aws
+          aws s3 sync "$data" data/prepared/cnn_dailymail/
+      - run: uv sync --locked --no-dev
+      - name: Evaluate and upload report
+        run: |
+          set -euo pipefail
+          uv run --locked --no-dev summarizer-evaluate --model artifacts/models/aws --output "artifacts/evaluations/${JOB_NAME}.json"
+          uv run --locked --no-dev summarizer-quality --model artifacts/models/aws --output "artifacts/evaluations/${JOB_NAME}-review.json"
+          aws s3 cp "artifacts/evaluations/${JOB_NAME}.json" "s3://${DATA_BUCKET}/uds-summarizer/jobs/${JOB_NAME}/evaluation/results.json"
+          aws s3 cp "artifacts/evaluations/${JOB_NAME}-review.json" "s3://${DATA_BUCKET}/uds-summarizer/jobs/${JOB_NAME}/evaluation/quality-review.json"

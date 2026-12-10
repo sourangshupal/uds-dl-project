@@ -25,6 +25,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.28"]
+ui = ["streamlit>=1.40,<2", "requests>=2.32,<3"]
 
 [project.scripts]
 summarizer-ingest = "summarizer.data.ingest:main"

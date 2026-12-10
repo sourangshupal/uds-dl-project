@@ -5,6 +5,43 @@ This file is persistent project context for coding agents. Inspect the current t
 not a substitute for current evidence. Preserve existing user changes. Do not print,
 commit, or ask the user to paste credentials into chat.
 
+## Streamlit local interface (2026-12-10)
+
+`streamlit_app.py` is an end-user UI for the existing FastAPI service; it does not
+load a model itself. The optional `ui` extra contains Streamlit and requests.
+From the repository root, run `uv sync --locked --extra dev --extra ui`, then
+`uv run --locked --extra ui summarizer-serve` and, in a separate terminal,
+`uv run --locked --extra ui streamlit run streamlit_app.py --server.address 127.0.0.1`.
+Open `http://localhost:8501`. `SUMMARIZER_API_URL` selects the API base URL and
+defaults to `http://127.0.0.1:8000`; do not expose this unauthenticated UI or API
+publicly without a deployment security design. UI tests use Streamlit's AppTest;
+the real UI-to-local-API-to-trained-model path was also exercised successfully with
+a synthetic article. The project still requires AWS setup and cloud deployment work.
+
+## Deployment branch update (2026-12-09)
+
+`deployment/aws` was created locally from `main` at `57d8da4`. It adds a proposed
+`deployment.md`, `.github/workflows/ci.yml`, a separate SageMaker inference adapter
+(`src/summarizer/inference/sagemaker_api.py`), `docker/Dockerfile.sagemaker-inference`,
+and a synthetic-model container test. Run `uv run --extra dev pytest -q`. The adapter
+exposes `/ping` and `/invocations` on port 8080, loads `/opt/ml/model` by default, and
+the entrypoint accepts SageMaker's `serve` argument. `deployment.md` has the Docker
+test command. Python HTTP/entrypoint tests and a synthetic-model Docker container
+test passed after starting Docker Desktop. The locally built ARM64 SageMaker image
+was approximately 6.3 GB; the target AWS architecture and training image remain
+untested. CI has not run on GitHub. No AWS resources, publishing, training job,
+secret provisioning, or deploy workflow has been created. AWS account, region,
+budget, IAM and secrets are still needed for a capped cloud smoke test. The branch
+and its changes must be published before remote CI can run.
+
+On 2026-12-10 the user's `.env` was copied from the `main` worktree into this
+worktree with owner-only permissions and remains Git-ignored. Logfire OAuth and a
+synthetic local FastAPI inference request were verified in the US project
+`creat-app-test/uds-dl-project`: a fresh `POST /summarize` span and summary event
+arrived, without the synthetic article or captured FastAPI arguments in inspected
+attributes. Do not assume remote SageMaker telemetry or W&B delivery is verified.
+Never copy, display, or commit token values when updating this context.
+
 ## Project and user intent
 
 The project fine-tunes a Hugging Face sequence-to-sequence model on CNN/DailyMail,
