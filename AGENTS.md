@@ -5,6 +5,31 @@ This file is persistent project context for coding agents. Inspect the current t
 not a substitute for current evidence. Preserve existing user changes. Do not print,
 commit, or ask the user to paste credentials into chat.
 
+## Verified AWS smoke pipeline (2026-12-10)
+
+The 1,000-article cloud loop is verified end to end on `deployment/aws`:
+- Secrets: AWS Secrets Manager `uds-summarizer/training-credentials` (`us-east-1`) and
+  GitHub Actions secrets hold `HF_TOKEN`, `WANDB_API_KEY`, and `LOGFIRE_TOKEN`.
+  `TRAINING_SECRET_ARN` is configured as a GitHub variable.
+- Data: `s3://sagemaker-us-east-1-685057748560/uds-summarizer/datasets/run-48505474278-1/`
+  (1,000 train / 100 validation / 100 test, seed 42).
+- Training: job `uds-48511912651-1` (workflow run `48511912651`) on one `ml.g5.xlarge`
+  with a 3,600s cap used 356 billable seconds (~$0.14). Commit `d492b34` switched CUDA
+  training from FP16 to BF16 (FLAN-T5 overflowed in FP16 with NaN loss) and added a
+  non-finite loss guard. `train_loss` 1.9958, `eval_loss` 1.6411; W&B/Logfire secret
+  bootstrap succeeded in the container.
+- Evaluation: workflow run `48513373845` evaluated 100 test examples on CPU in 27m31s.
+  ROUGE-1 0.3378, ROUGE-2 0.1467, ROUGE-L 0.2277, ROUGE-Lsum 0.2859; mean generation
+  15.32s/article. Reports are under
+  `s3://sagemaker-us-east-1-685057748560/uds-summarizer/jobs/uds-48511912651-1/evaluation/`.
+  Sample outputs still show severe cross-chunk repetition (`to have to have to...`).
+- Workflow fixes: `3099ec7` allowed hyphens in the Secrets Manager ARN suffix,
+  `e461222` fixed the training status polling loop, and `0eb2daf` set the default AWS
+  region for `secret_bootstrap.py` (SageMaker containers do not set `AWS_REGION`).
+- Cleanup pending: stale ECR digests (`edaccef4...`, `27cb2879...`) and the NaN model
+  from job `uds-48508891415-1` remain in AWS and incur storage charges. No inference
+  endpoint has been deployed.
+
 ## AWS training setup update (2026-12-10)
 
 The authorized AWS target is profile `default`, IAM user `usd-capstone`, region

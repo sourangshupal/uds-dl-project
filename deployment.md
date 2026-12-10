@@ -1,13 +1,16 @@
 # GitHub Actions to AWS: deployment plan
 
-Status: in progress, 2026-12-10. The local `deployment/aws` branch includes CI,
+Status: in progress, 2026-12-10. The published `deployment/aws` branch includes CI,
 training image publishing, data preparation, bounded SageMaker training, and
 evaluation workflows, plus a SageMaker inference adapter and local contract tests.
-CloudFormation stack `uds-summarizer-training` has created scoped IAM roles, a GitHub
-OIDC provider, and an ECR training repository in `us-east-1`. GitHub CI and the ECR
-image publishing workflow succeeded after correcting the immutable OIDC subject.
-Data preparation, GPU training, and evaluation workflows have not yet been run.
-No inference endpoint has been deployed.
+CloudFormation stack `uds-summarizer-training` created scoped IAM roles, a GitHub
+OIDC provider, and an ECR training repository in `us-east-1`. Integration tokens are
+stored in AWS Secrets Manager (`uds-summarizer/training-credentials`) and GitHub
+Actions secrets. On 2026-12-10, the 1,000/100/100 data preparation workflow, a
+1,000-article BF16 GPU training job (`uds-48511912651-1`, commit `d492b34`), and the
+held-out evaluation workflow all succeeded. The model is a small-scale smoke-test
+artifact with known repetition and factuality issues. No inference endpoint has been
+deployed.
 
 ## Objective and branches
 
