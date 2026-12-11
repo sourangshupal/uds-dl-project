@@ -14,11 +14,12 @@ class Tokenizer:
 
 class Model:
     config = SimpleNamespace(model_type='t5')
-    def __init__(self): self.inputs = []
+    def __init__(self): self.inputs = []; self.kwargs = []
     def to(self, device): return self
     def eval(self): return self
     def generate(self, input_ids, **kwargs):
         self.inputs.append(input_ids[0].tolist())
+        self.kwargs.append(kwargs)
         return torch.tensor([[1]])
 
 
@@ -32,4 +33,5 @@ def test_long_input_covers_all_tokens_without_exceeding_limit(monkeypatch):
     assert result['input_tokens'] == 8
     assert result['summary'] == 'summary summary summary'
     assert model.inputs == [[99, 1, 2, 3, 0], [99, 4, 5, 6, 0], [99, 7, 8, 0]]
+    assert all(k['no_repeat_ngram_size'] == 3 and k['repetition_penalty'] == 1.2 for k in model.kwargs)
     with pytest.raises(predictor.InvalidInput): summarizer.summarize(' ')

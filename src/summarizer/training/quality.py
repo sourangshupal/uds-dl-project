@@ -17,7 +17,9 @@ def quality_flags(article: str, summary: str) -> dict:
     repeated = sum(count - 1 for count in trigrams.values() if count > 1)
     source_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", article))
     summary_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", summary))
-    return {"repeated_trigram_occurrences": repeated, "numbers_absent_from_source": sorted(summary_numbers - source_numbers), "empty_summary": not bool(summary.strip())}
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", summary.strip()) if s.strip()]
+    duplicates = len(sentences) - len(set(sentences))
+    return {"repeated_trigram_occurrences": repeated, "duplicate_sentences": duplicates, "numbers_absent_from_source": sorted(summary_numbers - source_numbers), "empty_summary": not bool(summary.strip())}
 
 
 @observed("curated summary quality review")
@@ -38,7 +40,7 @@ def main():
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"model": args.model, "cases": results}, indent=2), encoding="utf-8")
-    counts = {"cases": len(results), "repetition_flagged": sum(r["flags"]["repeated_trigram_occurrences"] > 0 for r in results), "number_flagged": sum(bool(r["flags"]["numbers_absent_from_source"]) for r in results), "empty": sum(r["flags"]["empty_summary"] for r in results)}
+    counts = {"cases": len(results), "repetition_flagged": sum(r["flags"]["repeated_trigram_occurrences"] > 0 or r["flags"]["duplicate_sentences"] > 0 for r in results), "number_flagged": sum(bool(r["flags"]["numbers_absent_from_source"]) for r in results), "empty": sum(r["flags"]["empty_summary"] for r in results)}
     logfire.info("Quality review generated", **counts)
     if wandb_enabled():
         import wandb

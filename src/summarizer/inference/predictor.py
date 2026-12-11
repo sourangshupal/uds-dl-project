@@ -8,13 +8,14 @@ class InvalidInput(ValueError):
 
 
 class Summarizer:
-    def __init__(self, model_path: str, max_input_tokens: int = 512, max_new_tokens: int = 128, num_beams: int = 4):
+    def __init__(self, model_path: str, max_input_tokens: int = 512, max_new_tokens: int = 128, num_beams: int = 4, no_repeat_ngram_size: int = 3, repetition_penalty: float = 1.2):
         self.tokenizer = AutoTokenizer.from_pretrained(model_path)
         self.model = AutoModelForSeq2SeqLM.from_pretrained(model_path)
         device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
         self.device = torch.device(device)
         self.model.to(self.device).eval()
         self.max_input_tokens, self.max_new_tokens, self.num_beams = max_input_tokens, max_new_tokens, num_beams
+        self.no_repeat_ngram_size, self.repetition_penalty = no_repeat_ngram_size, repetition_penalty
         self.prefix = "summarize: " if self.model.config.model_type in ("t5", "mt5") else ""
         self.prefix_ids = self.tokenizer.encode(self.prefix, add_special_tokens=False)
         self.chunk_size = max_input_tokens - len(self.prefix_ids) - self.tokenizer.num_special_tokens_to_add(pair=False)
@@ -39,6 +40,6 @@ class Summarizer:
                 for key, value in encoded.items():
                     if value.ndim == 1:
                         encoded[key] = value.unsqueeze(0)
-                output = self.model.generate(**encoded.to(self.device), max_new_tokens=self.max_new_tokens, num_beams=self.num_beams)
+                output = self.model.generate(**encoded.to(self.device), max_new_tokens=self.max_new_tokens, num_beams=self.num_beams, no_repeat_ngram_size=self.no_repeat_ngram_size, repetition_penalty=self.repetition_penalty)
                 summaries.append(self.tokenizer.decode(output[0], skip_special_tokens=True).strip())
         return {"summary": " ".join(s for s in summaries if s), "input_tokens": len(token_ids), "chunk_count": len(chunks), "generation_seconds": round(time.perf_counter() - start, 4)}

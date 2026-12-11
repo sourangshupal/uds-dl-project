@@ -5,6 +5,7 @@ def test_flags_repetition_and_numbers_not_in_source():
     flags = quality_flags("A study had 40 participants.", "There were 50 people. There were 50 people.")
     assert flags["numbers_absent_from_source"] == ["50"]
     assert flags["repeated_trigram_occurrences"] > 0
+    assert flags["duplicate_sentences"] == 1
     assert not flags["empty_summary"]
 
 
