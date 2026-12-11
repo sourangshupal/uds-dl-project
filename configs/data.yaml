@@ -5,6 +5,6 @@ raw_dir: data/raw/cnn_dailymail
 prepared_dir: data/prepared/cnn_dailymail
 seed: 42
 limits:
-  train: 1000
+  train: 2000
   validation: 100
   test: 100

@@ -7,7 +7,7 @@ max_input_tokens: 512
 max_target_tokens: 128
 learning_rate: 0.00005
 epochs: 1
-batch_size: 1
-gradient_accumulation_steps: 8
+batch_size: 4
+gradient_accumulation_steps: 2
 save_steps: 100
 seed: 42

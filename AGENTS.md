@@ -124,24 +124,28 @@ keep dated observations distinct from verified current state.
 - `src/summarizer/__init__.py` loads `.env` from the **current working directory**
   before Hugging Face imports; existing environment variables take precedence.
 - `configs/data.yaml`: `abisee/cnn_dailymail`, config `3.0.0`, revision `96df5e6`,
-  seed 42, default subsets 1,000 train / 100 validation / 100 test. Ingestion
-  downloads the complete dataset before selecting a subset.
+  seed 42, subsets 2,000 train / 100 validation / 100 test (scaled from the initial
+  1,000-article smoke run). Ingestion downloads the complete dataset first.
 - `src/summarizer/data/{ingest,prepare,validate}.py`: download, validate nonempty
   article/highlights, seeded shuffle, select, and save Hugging Face DatasetDicts.
   This package was missing from the original commit and was added in this worktree.
 - `configs/train.yaml`, `src/summarizer/training/train.py`: FLAN-T5-base, revision
-  `7bcac572ce56db69c1ea7c8af255c5d7c9672fc2`, one epoch, batch size 1, gradient
-  accumulation 8, learning rate 5e-5, 512 input / 128 target tokens. Training
-  truncates long inputs, saves model/tokenizer and run metadata, and supports resume.
+  `7bcac572ce56db69c1ea7c8af255c5d7c9672fc2`, one epoch, batch size 4, gradient
+  accumulation 2, learning rate 5e-5, 512 input / 128 target tokens. Long articles
+  use a deterministic per-example random 512-token window (`select_window`) instead
+  of always truncating to the first 512 tokens. Saves model/tokenizer and metadata.
 - `src/summarizer/inference/{api,predictor,schemas}.py`: FastAPI `GET /health` and
   `POST /summarize`; CUDA, then Apple MPS, then CPU. Long input is split into chunks,
-  each summarized independently, then concatenated. Requests have a 100,000-character
-  limit and inference rejects more than 256 chunks. Inference chunking differs from
-  training truncation and may generate repetitive or unsupported claims.
-- `src/summarizer/training/metrics.py`: held-out ROUGE, prediction/reference records,
-  generation time, chunks and CUDA peak memory. Reports contain sensitive text.
-- `src/summarizer/training/quality.py` and `configs/quality_cases.jsonl`: three
-  synthetic cases, repeated-trigram and source-number flags, plus human-review fields.
+  each summarized independently with `no_repeat_ngram_size=3` and
+  `repetition_penalty=1.2`, then concatenated. Requests have a 100,000-character
+  limit and inference rejects more than 256 chunks. Chunk summaries can still omit
+  cross-chunk context or produce unsupported claims.
+- `src/summarizer/training/metrics.py`: held-out ROUGE, per-article quality flags,
+  aggregate repetition/duplicate-sentence/unsupported-number counts, generation time,
+  chunks and CUDA peak memory. Reports contain sensitive text.
+- `src/summarizer/training/quality.py` and `configs/quality_cases.jsonl`: four
+  synthetic cases (including a multi-chunk case), repeated-trigram, duplicate-sentence,
+  and source-number flags, plus human-review fields.
   Heuristics do **not** establish factuality; the review set is not representative.
 - `src/summarizer/observability.py`: Logfire is opt-in using `LOGFIRE_TOKEN`, with
   FastAPI request tracing, job spans and selected structured events. Request arguments,
