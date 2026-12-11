@@ -30,6 +30,31 @@ The 1,000-article cloud loop is verified end to end on `deployment/aws`:
   from job `uds-48508891415-1` remain in AWS and incur storage charges. No inference
   endpoint has been deployed.
 
+## Verified 2,000-sample benchmark and quality fixes (2026-12-11)
+
+- Quality audit of the 1k run found repeated trigrams in 66/100 test articles and
+  duplicate sentences in 20/100; the original 3 single-chunk quality cases missed it.
+- Commit `b33a52b` added `no_repeat_ngram_size=3` and `repetition_penalty=1.2` to
+  inference, duplicate-sentence flags, per-article/aggregate quality counts in
+  `summarizer-evaluate`, and a multi-chunk `transit` case in `quality_cases.jsonl`.
+- Commit `766a732` replaced first-512-token training truncation with deterministic
+  random windows (`select_window`) and configured 2,000 train / 100 val / 100 test
+  with `batch_size=4`, `gradient_accumulation_steps=2`.
+- Training job `uds-48723138629-1` (image `sha256:f7b22865...`, dataset
+  `datasets/run-48720645106-1/`) reached 16.49 samples/sec (2.6x faster than the
+  1k batch-1 run), using 315 billable seconds (~$0.12); `train_loss` 2.3068,
+  `eval_loss` 1.9657 (random middle/end windows are harder than lead paragraphs).
+- Evaluation `48724593361`: ROUGE-1 0.3691, ROUGE-2 0.1567, ROUGE-L 0.2429,
+  ROUGE-Lsum 0.3073. Duplicate sentences dropped to 0/100; repeated-trigram articles
+  dropped to 36/100 (median 2 extra trigrams, mostly cross-chunk restatement).
+  Reports: `s3://sagemaker-us-east-1-685057748560/uds-summarizer/jobs/uds-48723138629-1/evaluation/`.
+- Known limitation: independent chunk summarization still hallucinates on
+  context-poor middle chunks (e.g. the 2-chunk `transit` case) and mildly repeats
+  facts across chunks. A context-aware or hierarchical (map-reduce) summarization
+  design is the next quality lever before scaling to 50k/100k articles.
+- CI note: `ci.yml`'s `training-image` job duplicates the build in
+  `publish-training.yml` and was slow pulling the ~6 GB PyTorch base image on GitHub.
+
 ## AWS training setup update (2026-12-10)
 
 The authorized AWS target is profile `default`, IAM user `usd-capstone`, region
