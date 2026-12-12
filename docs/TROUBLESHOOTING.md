@@ -2,6 +2,20 @@
 
 Real issues encountered while building, deploying, and testing this project — and how to resolve them.
 
+### Quick Diagnostic Decision Tree
+
+```mermaid
+flowchart TD
+    Start["Training or API issue?"] --> Q1{"Loss = 0.0 or<br/>grad_norm = NaN?"}
+    Q1 -- Yes --> A1["FP16 overflow → switch to BF16<br/>(Ampere+ GPU)"]
+    Q1 -- No --> Q2{"CUDA OutOfMemory?"}
+    Q2 -- Yes --> A2["Lower per-device batch_size<br/>keep effective batch = 8"]
+    Q2 -- No --> Q3{"Where is it running?"}
+    Q3 -- "SageMaker" --> A3["NoRegionError / Secret ARN →<br/>use region us-east-1 & training-* prefix"]
+    Q3 -- "Colab MCP" --> A4["403 scope / quota project →<br/>colab --auth oauth2 + enable API"]
+    Q3 -- "Local" --> A5[".env ignored? → run from repo root<br/>check WANDB_MODE / HF_TOKEN"]
+```
+
 ## Training & GPU Issues
 
 ### `loss: 0.0`, `grad_norm: nan`, or `eval_loss: nan` on CUDA

@@ -2,6 +2,17 @@
 
 Welcome to the **uds-summarizer** documentation. Use this page to find the guide for your workflow.
 
+### Which Guide Should You Read?
+
+```mermaid
+flowchart TD
+    Q{"What do you want to do?"} --> A["Understand the project<br/>& architecture"] --> P["PROJECT.md"]
+    Q --> B["Run everything locally<br/>(uv + Streamlit + Docker)"] --> L["LOCAL_SETUP.md"]
+    Q --> C["Deploy GPU training<br/>on AWS SageMaker"] --> W["AWS.md"]
+    Q --> D["Train in Colab or test<br/>via the Colab MCP server"] --> G["GOOGLE_COLAB.md"]
+    Q --> E["Fix an error or<br/>unexpected behavior"] --> T["TROUBLESHOOTING.md"]
+```
+
 ## Start Here
 
 | Guide | Who it's for | What it covers |

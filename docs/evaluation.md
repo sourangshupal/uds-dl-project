@@ -1,5 +1,18 @@
 # Evaluation & Quality Review
 
+### Evaluation & Quality Workflow
+
+```mermaid
+flowchart LR
+    A["Held-out test split<br/>(100 articles, seed 42)"] --> B["Summarizer.summarize()<br/>509-token chunks + beam search"]
+    B --> C["ROUGE metric<br/>ROUGE-1 / 2 / L / Lsum"]
+    B --> D["quality_flags()<br/>• Repeated trigrams<br/>• Duplicate sentences<br/>• Unsupported numbers"]
+    E["configs/quality_cases.jsonl<br/>(4 curated cases incl. 2-chunk transit)"] --> B
+    C --> F["JSON report + W&B metrics"]
+    D --> F
+    F --> G["Human review<br/>check names, numbers & claims"]
+```
+
 Always evaluate baseline and fine-tuned models on the **same held-out prepared test split** and input limit:
 
 ```sh

@@ -1,5 +1,16 @@
 # Observability with Logfire
 
+### Telemetry Flow & Privacy Boundary
+
+```mermaid
+flowchart LR
+    A["FastAPI /summarize<br/>CLI jobs (train, evaluate)"] --> B["summarizer/observability.py<br/>@observed spans + metrics"]
+    B --> C{"LOGFIRE_TOKEN set?"}
+    C -- "No" --> D["Local execution only<br/>(no network export)"]
+    C -- "Yes" --> E["Logfire US/EU project<br/>spans, timings, numeric metrics"]
+    F["🚫 Excluded: article text,<br/>summaries, FastAPI args, headers"] -. blocked .-> B
+```
+
 The service and command-line jobs work locally without a Logfire account. To opt in,
 create a Logfire project and a write token, then set it in the shell running the app:
 

@@ -5,6 +5,28 @@ This guide covers two ways to use Google Colab with the project:
 1. **Interactive Notebook:** Upload `notebooks/colab_summarizer_training.ipynb` to Google Colab and run the full pipeline (data → baseline check → fine-tune → evaluate → Hugging Face Hub → fresh download).
 2. **Colab MCP Server:** Let a local AI agent (such as Kimi Code) provision Colab GPU runtimes, execute the notebook cells headlessly, and verify everything on an L4, T4, or A100 GPU.
 
+### Notebook & MCP Workflow
+
+```mermaid
+flowchart TD
+    subgraph Notebook["24-Cell Colab Notebook Flow"]
+        N1["Cells 1–5: Install deps, load secrets,<br/>detect GPU (BF16 on L4/A100, FP16 on T4)"]
+        N2["Cells 6–8: Download CNN/DailyMail<br/>& select 2,000 / 100 / 100 splits"]
+        N3["Cells 9–12: Baseline quality check<br/>(ROUGE + repetition flags BEFORE training)"]
+        N4["Cells 13–16: Random-window tokenization<br/>& BF16/FP16 fine-tuning with W&B"]
+        N5["Cells 17–18: Post-training evaluation<br/>& Baseline vs. Fine-Tuned table"]
+        N6["Cells 19–23: Push weights + model card to<br/>HF Hub → fresh download → predict"]
+        N1 --> N2 --> N3 --> N4 --> N5 --> N6
+    end
+
+    subgraph MCP["Headless Agent Execution (Colab MCP)"]
+        M1["Kimi Code session"] --> M2["Local stdio proxy<br/>(refreshes Keyring OAuth token)"]
+        M2 --> M3["https://colaboratory.googleapis.com/mcp"]
+        M3 --> M4["create_runtime (L4 GPU)<br/>create_session → execute_code per cell"]
+        M4 --> M5["delete_runtime (stops compute charges)"]
+    end
+```
+
 ---
 
 ## Part 1: Running the Standalone Notebook in Colab

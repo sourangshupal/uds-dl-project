@@ -2,6 +2,22 @@
 
 This guide covers running the entire news summarization pipeline on your own machine using [`uv`](https://docs.astral.sh/uv/) — from data ingestion and fine-tuning to the FastAPI service, the Streamlit UI, Docker containers, and automated tests.
 
+### Local Workflow at a Glance
+
+```mermaid
+flowchart TD
+    A["1. uv sync --locked --extra dev --extra ui"] --> B["2. uv run summarizer-ingest<br/>Downloads raw CNN/DailyMail (~1.3 GB)"]
+    B --> C["3. uv run summarizer-prepare<br/>Validate, shuffle (seed 42), select 2k/100/100"]
+    C --> D["4. uv run summarizer-train<br/>Random 512-token windows → FLAN-T5-base"]
+    D --> E["artifacts/models/latest<br/>+ artifacts/checkpoints"]
+    E --> F["5a. uv run summarizer-evaluate<br/>ROUGE + repetition/number flags"]
+    E --> G["5b. uv run summarizer-quality<br/>4-case curated human review"]
+    E --> H["6. uv run summarizer-serve<br/>FastAPI on localhost:8000"]
+    H --> I["7. streamlit run streamlit_app.py<br/>Web UI on localhost:8501"]
+    J["uv run pytest -q"] -. verifies .-> D
+    J -. verifies .-> H
+```
+
 ## 1. Prerequisites
 
 - **Python 3.12** (pinned in `.python-version`; `uv` installs it automatically if missing).

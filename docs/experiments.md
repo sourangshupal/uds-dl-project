@@ -1,5 +1,18 @@
 # Experiments, reproducibility and quality review
 
+### DVC Pipeline & Experiment Tracking
+
+```mermaid
+flowchart LR
+    A["dvc: ingest<br/>summarizer-ingest"] --> B["dvc: prepare<br/>summarizer-prepare"]
+    B --> C["dvc: train<br/>summarizer-train"]
+    C --> D["dvc: evaluate<br/>summarizer-evaluate"]
+    C --> E["dvc: quality<br/>summarizer-quality"]
+    C --> F["W&B run:<br/>loss, lr, eval_loss"]
+    D --> G["W&B run:<br/>ROUGE + quality counts"]
+    E --> G
+```
+
 Copy `.env.example` to `.env` and set `HF_TOKEN` for authenticated Hugging Face
 Hub requests. The app loads `.env` from its current working directory before SDK
 imports; existing environment variables take precedence. Hugging Face, W&B and

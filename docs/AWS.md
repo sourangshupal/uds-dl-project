@@ -10,6 +10,38 @@ This guide walks through setting up the complete AWS training pipeline from scra
 - **Data & artifacts:** Prepared `DatasetDict` splits, checkpoints, `model.tar.gz`, and evaluation reports live in **Amazon S3** under `uds-summarizer/`.
 - **Secrets:** `HF_TOKEN`, `WANDB_API_KEY`, and `LOGFIRE_TOKEN` live in **AWS Secrets Manager** (`uds-summarizer/training-credentials`). The training container receives only the secret ARN and loads the tokens in memory at startup via `secret_bootstrap.py`.
 
+### AWS CI/CD & Training Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Dev as Developer (AWS CLI / gh)
+    participant GH as GitHub Actions
+    participant AWS as AWS IAM / CloudFormation
+    participant ECR as Amazon ECR
+    participant S3 as Amazon S3
+    participant SM as Secrets Manager
+    participant Sage as SageMaker (ml.g5.xlarge)
+
+    Dev->>AWS: Deploy infra/aws-training.yaml (OIDC, GitHubRole, TrainingRole, ECR)
+    Dev->>GH: Set repo variables + encrypted secrets
+    Dev->>SM: Create uds-summarizer/training-credentials
+    Dev->>GH: 1. Run "Publish training image"
+    GH->>AWS: Assume GitHubRole via OIDC (short-lived token)
+    GH->>ECR: Push immutable training image (git-<sha> tag)
+    Dev->>GH: 2. Run "Prepare training data"
+    GH->>S3: Upload prepared DatasetDict (2k / 100 / 100)
+    Dev->>GH: 3. Run "Run bounded SageMaker training"
+    GH->>Sage: create-training-job (image digest + S3 URI + Secret ARN + 1h cap)
+    Sage->>ECR: Pull training image
+    Sage->>S3: Download dataset channel
+    Sage->>SM: secret_bootstrap.py fetches HF/W&B/Logfire tokens
+    Sage->>Sage: Fine-tune on GPU (BF16 + NaN guard) & write checkpoints
+    Sage->>S3: Upload model.tar.gz
+    Dev->>GH: 4. Run "Evaluate SageMaker model"
+    GH->>S3: Download model + test split → run ROUGE & quality → upload reports
+```
+
 ---
 
 ## Step 1: AWS Account, IAM User & CLI Setup

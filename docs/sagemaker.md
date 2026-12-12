@@ -2,6 +2,25 @@
 
 The complete from-scratch AWS setup guide — IAM user, AWS CLI, CloudFormation OIDC roles, ECR, Secrets Manager, GitHub Actions workflows, direct CLI submission, cost sizing, and cleanup — is in **[AWS.md](AWS.md)**.
 
+### Job Lifecycle
+
+```mermaid
+sequenceDiagram
+    participant User as Local CLI
+    participant SM as SageMaker API
+    participant VM as Training Container (ml.g5.xlarge)
+    participant S3 as Amazon S3
+
+    User->>SM: summarizer-sagemaker (dry run prints JSON)
+    User->>SM: --submit (create_training_job)
+    SM->>VM: Provision instance & start entrypoint ("train")
+    VM->>VM: secret_bootstrap.py loads tokens from Secrets Manager
+    VM->>S3: Load prepared DatasetDict (/opt/ml/input/data/training)
+    VM->>VM: Fine-tune FLAN-T5 (BF16, random windows) + checkpoints
+    VM->>S3: Save model.tar.gz (/opt/ml/model) & checkpoints
+    SM-->>User: TrainingJobStatus = Completed (or Stopped at runtime cap)
+```
+
 ## Quick Reference
 
 1. **Build & publish the training image** (`docker/Dockerfile.train`) to ECR for `linux/amd64`.
