@@ -5,6 +5,27 @@ This file is persistent project context for coding agents. Inspect the current t
 not a substitute for current evidence. Preserve existing user changes. Do not print,
 commit, or ask the user to paste credentials into chat.
 
+## Verified Google Colab L4 run (2026-12-12)
+
+`notebooks/colab_summarizer_training.ipynb` (24 cells) was executed end to end on a
+Colab Pro NVIDIA L4 runtime via Google's hosted Colab MCP endpoint
+(`https://colaboratory.googleapis.com/mcp`, quota project `united-watch-460704-d4`).
+Kimi Code connects through a stdio-to-HTTP proxy at `~/.kimi-code/bin/colab-mcp-proxy.py`
+that refreshes the OAuth token from the macOS Keyring (`google-colab-cli`).
+- Fixes made during live testing: Cell 10 unsqueezes 1D `prepare_for_model` tensors
+  to `(1, seq_len)` for T5; Cell 12 casts ROUGE values to Python `float` for JSON export.
+- Environment: Python 3.13.18, PyTorch 2.14.1+cu130, Transformers 4.57.6, Datasets 4.8.5.
+  L4 auto-selected BF16 + TF32, batch_size=4, grad_accum=2.
+- Results: baseline ROUGE-1 0.3799 / ROUGE-Lsum 0.3184; fine-tuned (2k random-window)
+  ROUGE-1 0.3698 / ROUGE-Lsum 0.3095; repeated-trigram articles 36 -> 34; duplicate
+  sentences 0. Training took 143s (13.99 samples/sec), train_loss 2.3101, eval_loss 1.9674.
+- Model and model card published publicly at
+  `https://huggingface.co/paulvision/flan-t5-cnn-dailymail`; fresh Hub download and
+  inference verified. W&B run: `uds-summarizer-colab/runs/88xu9sxn`.
+- Note: MCP `execute_code` HTTP streams drop around 300s on long cells (e.g. the
+  100-article evaluation), but the kernel continues and finishes in the background.
+  The test runtime was deleted after the run.
+
 ## Verified AWS smoke pipeline (2026-12-10)
 
 The 1,000-article cloud loop is verified end to end on `deployment/aws`:
