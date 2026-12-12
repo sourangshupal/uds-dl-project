@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" role="img" aria-label="UDS Summarizer Architecture">
+  <defs>
+    <linearGradient id="card" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="560" rx="16" fill="#0B1120"/>
+  <text x="600" y="44" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', sans-serif" font-size="24" font-weight="700" fill="#F8FAFC">End-to-End Summarization Pipeline</text>
+  <text x="600" y="70" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', sans-serif" font-size="14" fill="#94A3B8">Quality-checked before training · Reproducible seeds &amp; revisions · Local or Cloud GPU execution</text>
+
+  <!-- Row 1: Data & Baseline -->
+  <g font-family="Inter, -apple-system, 'Segoe UI', sans-serif">
+    <!-- Node 1 -->
+    <rect x="50" y="110" width="240" height="110" rx="12" fill="url(#card)" stroke="#818CF8" stroke-width="1.6"/>
+    <circle cx="80" cy="140" r="12" fill="#6366F1"/>
+    <text x="80" y="145" text-anchor="middle" font-size="13" font-weight="700" fill="#FFF">1</text>
+    <text x="102" y="145" font-size="16" font-weight="700" fill="#F8FAFC">Hugging Face Ingest</text>
+    <text x="70" y="176" font-size="13" fill="#CBD5E1">CNN/DailyMail 3.0.0 (pinned rev)</text>
+    <text x="70" y="198" font-size="13" fill="#94A3B8">Validate · Seed 42 · 2k / 100 / 100</text>
+
+    <!-- Node 2 -->
+    <rect x="355" y="110" width="240" height="110" rx="12" fill="url(#card)" stroke="#38BDF8" stroke-width="1.6"/>
+    <circle cx="385" cy="140" r="12" fill="#0284C7"/>
+    <text x="385" y="145" text-anchor="middle" font-size="13" font-weight="700" fill="#FFF">2</text>
+    <text x="407" y="145" font-size="16" font-weight="700" fill="#F8FAFC">Baseline Quality Gate</text>
+    <text x="375" y="176" font-size="13" fill="#CBD5E1">Untrained FLAN-T5-base check</text>
+    <text x="375" y="198" font-size="13" fill="#94A3B8">ROUGE + repetition &amp; number flags</text>
+
+    <!-- Node 3 -->
+    <rect x="660" y="110" width="240" height="110" rx="12" fill="url(#card)" stroke="#F472B6" stroke-width="1.6"/>
+    <circle cx="690" cy="140" r="12" fill="#DB2777"/>
+    <text x="690" y="145" text-anchor="middle" font-size="13" font-weight="700" fill="#FFF">3</text>
+    <text x="712" y="145" font-size="16" font-weight="700" fill="#F8FAFC">Fine-Tune FLAN-T5</text>
+    <text x="680" y="176" font-size="13" fill="#CBD5E1">Random 512-token windows</text>
+    <text x="680" y="198" font-size="13" fill="#94A3B8">BF16 + TF32 · NaN guard · W&amp;B</text>
+
+    <!-- Node 4 -->
+    <rect x="965" y="110" width="200" height="110" rx="12" fill="url(#card)" stroke="#34D399" stroke-width="1.6"/>
+    <circle cx="995" cy="140" r="12" fill="#059669"/>
+    <text x="995" y="145" text-anchor="middle" font-size="13" font-weight="700" fill="#FFF">4</text>
+    <text x="1017" y="145" font-size="16" font-weight="700" fill="#F8FAFC">Evaluate</text>
+    <text x="985" y="176" font-size="13" fill="#CBD5E1">Held-out ROUGE</text>
+    <text x="985" y="198" font-size="13" fill="#94A3B8">4-case quality review</text>
+
+    <!-- Arrows row 1 -->
+    <line x1="292" y1="165" x2="350" y2="165" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="597" y1="165" x2="655" y2="165" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="902" y1="165" x2="960" y2="165" stroke="#64748B" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <!-- Row 2: Execution environments -->
+    <text x="600" y="272" text-anchor="middle" font-size="14" font-weight="700" fill="#94A3B8" letter-spacing="1.5">EXECUTE ANYWHERE</text>
+    <line x1="780" y1="222" x2="780" y2="258" stroke="#475569" stroke-width="2"/>
+    <line x1="220" y1="258" x2="980" y2="258" stroke="#475569" stroke-width="2"/>
+    <line x1="220" y1="258" x2="220" y2="292" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="600" y1="258" x2="600" y2="292" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="980" y1="258" x2="980" y2="292" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <rect x="70" y="296" width="300" height="105" rx="12" fill="#111827" stroke="#A78BFA" stroke-width="1.4"/>
+    <text x="220" y="328" text-anchor="middle" font-size="17" font-weight="700" fill="#DDD6FE">💻 Local Development</text>
+    <text x="220" y="356" text-anchor="middle" font-size="13" fill="#CBD5E1">uv · MPS / CUDA / CPU · Docker</text>
+    <text x="220" y="380" text-anchor="middle" font-size="13" fill="#94A3B8">pytest · DVC · W&amp;B · Logfire</text>
+
+    <rect x="450" y="296" width="300" height="105" rx="12" fill="#111827" stroke="#FB923C" stroke-width="1.4"/>
+    <text x="600" y="328" text-anchor="middle" font-size="17" font-weight="700" fill="#FED7AA">☁️ AWS SageMaker AI</text>
+    <text x="600" y="356" text-anchor="middle" font-size="13" fill="#CBD5E1">GitHub OIDC · ECR · ml.g5.xlarge</text>
+    <text x="600" y="380" text-anchor="middle" font-size="13" fill="#94A3B8">Secrets Manager · S3 · Runtime caps</text>
+
+    <rect x="830" y="296" width="300" height="105" rx="12" fill="#111827" stroke="#FBBF24" stroke-width="1.4"/>
+    <text x="980" y="328" text-anchor="middle" font-size="17" font-weight="700" fill="#FEF08A">📓 Google Colab + MCP</text>
+    <text x="980" y="356" text-anchor="middle" font-size="13" fill="#CBD5E1">24-cell notebook · T4 / L4 / A100</text>
+    <text x="980" y="380" text-anchor="middle" font-size="13" fill="#94A3B8">Headless agent verification via MCP</text>
+
+    <!-- Row 3: Serving -->
+    <line x1="1065" y1="222" x2="1065" y2="256" stroke="#475569" stroke-width="2" stroke-dasharray="5,4"/>
+    <line x1="220" y1="403" x2="220" y2="425" stroke="#475569" stroke-width="2"/>
+    <line x1="980" y1="403" x2="980" y2="425" stroke="#475569" stroke-width="2"/>
+    <line x1="220" y1="425" x2="980" y2="425" stroke="#475569" stroke-width="2"/>
+    <line x1="600" y1="403" x2="600" y2="445" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <rect x="180" y="450" width="840" height="80" rx="12" fill="#0F2537" stroke="#22D3EE" stroke-width="1.5"/>
+    <text x="600" y="482" text-anchor="middle" font-size="17" font-weight="700" fill="#CFFAFE">🚀 Serving &amp; Distribution</text>
+    <text x="600" y="508" text-anchor="middle" font-size="14" fill="#E2E8F0">FastAPI (/health · /summarize)  →  Streamlit UI (:8501)  →  Hugging Face Hub Model &amp; Model Card</text>
+  </g>
+</svg>

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-label="UDS Summarizer Banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="55%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#0E7490"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#818CF8"/>
+      <stop offset="50%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="80%" cy="30%" r="60%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="300" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="300" rx="18" fill="url(#glow)"/>
+
+  <!-- Decorative neural / document network on the right -->
+  <g stroke="#67E8F9" stroke-opacity="0.35" stroke-width="1.5" fill="none">
+    <path d="M880 80 L980 60 L1080 110 L1020 200 L900 220 Z"/>
+    <path d="M880 80 L920 150 L1020 200"/>
+    <path d="M980 60 L920 150 L900 220"/>
+    <path d="M1080 110 L920 150"/>
+  </g>
+  <g>
+    <circle cx="880" cy="80" r="7" fill="#818CF8"/>
+    <circle cx="980" cy="60" r="9" fill="#22D3EE"/>
+    <circle cx="1080" cy="110" r="6" fill="#C084FC"/>
+    <circle cx="1020" cy="200" r="8" fill="#38BDF8"/>
+    <circle cx="900" cy="220" r="6" fill="#A5B4FC"/>
+    <circle cx="920" cy="150" r="11" fill="#F0ABFC"/>
+  </g>
+  <g transform="translate(1010, 105) rotate(8)">
+    <rect x="0" y="0" width="100" height="130" rx="10" fill="#FFFFFF" fill-opacity="0.10" stroke="#A5F3FC" stroke-opacity="0.45"/>
+    <rect x="16" y="20" width="68" height="8" rx="4" fill="#A5F3FC" fill-opacity="0.75"/>
+    <rect x="16" y="40" width="52" height="6" rx="3" fill="#E0E7FF" fill-opacity="0.5"/>
+    <rect x="16" y="55" width="62" height="6" rx="3" fill="#E0E7FF" fill-opacity="0.5"/>
+    <rect x="16" y="78" width="42" height="6" rx="3" fill="#67E8F9" fill-opacity="0.85"/>
+    <rect x="16" y="93" width="56" height="6" rx="3" fill="#67E8F9" fill-opacity="0.85"/>
+  </g>
+
+  <!-- Text content -->
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <rect x="56" y="52" width="220" height="28" rx="14" fill="#FFFFFF" fill-opacity="0.08" stroke="#A5B4FC" stroke-opacity="0.35"/>
+    <text x="166" y="71" text-anchor="middle" fill="#C7D2FE" font-size="13" font-weight="600" letter-spacing="1.2">OPEN-SOURCE NLP PIPELINE</text>
+
+    <text x="54" y="142" fill="#FFFFFF" font-size="52" font-weight="800" letter-spacing="-1">UDS <tspan fill="url(#accent)">Summarizer</tspan></text>
+    <text x="56" y="184" fill="#E2E8F0" font-size="20" font-weight="400">Local-first, cloud-ready news summarization with FLAN-T5</text>
+
+    <g font-size="14" font-weight="600">
+      <rect x="56" y="216" width="116" height="34" rx="8" fill="#6366F1" fill-opacity="0.22" stroke="#818CF8" stroke-opacity="0.6"/>
+      <text x="114" y="238" text-anchor="middle" fill="#E0E7FF">Hugging Face</text>
+
+      <rect x="184" y="216" width="118" height="34" rx="8" fill="#0EA5E9" fill-opacity="0.18" stroke="#38BDF8" stroke-opacity="0.6"/>
+      <text x="243" y="238" text-anchor="middle" fill="#E0F2FE">AWS SageMaker</text>
+
+      <rect x="314" y="216" width="118" height="34" rx="8" fill="#F59E0B" fill-opacity="0.16" stroke="#FBBF24" stroke-opacity="0.6"/>
+      <text x="373" y="238" text-anchor="middle" fill="#FEF3C7">Google Colab</text>
+
+      <rect x="444" y="216" width="104" height="34" rx="8" fill="#10B981" fill-opacity="0.16" stroke="#34D399" stroke-opacity="0.6"/>
+      <text x="496" y="238" text-anchor="middle" fill="#D1FAE5">FastAPI + UI</text>
+    </g>
+  </g>
+</svg>

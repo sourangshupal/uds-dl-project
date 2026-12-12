@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="API and Streamlit Preview">
+  <defs>
+    <linearGradient id="term" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="360" rx="16" fill="#0B1120"/>
+  <!-- Window chrome -->
+  <rect x="40" y="30" width="1120" height="300" rx="12" fill="url(#term)" stroke="#334155"/>
+  <rect x="40" y="30" width="1120" height="42" rx="12" fill="#1E293B"/>
+  <circle cx="68" cy="51" r="6" fill="#F87171"/>
+  <circle cx="90" cy="51" r="6" fill="#FBBF24"/>
+  <circle cx="112" cy="51" r="6" fill="#34D399"/>
+  <text x="600" y="56" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#94A3B8">localhost:8000/summarize  ·  FastAPI + Streamlit</text>
+
+  <!-- Left: Request -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5">
+    <text x="70" y="102" fill="#38BDF8" font-weight="700">$ curl -X POST http://localhost:8000/summarize \</text>
+    <text x="88" y="126" fill="#94A3B8">-H 'Content-Type: application/json' \</text>
+    <text x="88" y="150" fill="#E2E8F0">-d '{"text": "The council approved a $2M library..."}'</text>
+
+    <text x="70" y="192" fill="#34D399" font-weight="700"># Response (HTTP 200)</text>
+    <text x="70" y="220" fill="#E2E8F0">{</text>
+    <text x="90" y="244" fill="#E2E8F0">"summary": "A $2 million library renovation is</text>
+    <text x="90" y="266" fill="#E2E8F0">scheduled to begin in September and end next</text>
+    <text x="90" y="288" fill="#E2E8F0">June. The library will remain open...",</text>
+    <text x="90" y="312" fill="#94A3B8">"input_tokens": 33, "chunk_count": 1</text>
+  </g>
+
+  <!-- Divider -->
+  <line x1="640" y1="90" x2="640" y2="310" stroke="#334155" stroke-width="1.5"/>
+
+  <!-- Right: Streamlit mock -->
+  <g font-family="Inter, -apple-system, 'Segoe UI', sans-serif">
+    <text x="680" y="106" font-size="18" font-weight="700" fill="#F8FAFC">📝 News Summarizer UI</text>
+    <rect x="680" y="126" width="440" height="64" rx="8" fill="#0F172A" stroke="#475569"/>
+    <text x="696" y="150" font-size="13" fill="#94A3B8">Paste a news article (up to 100,000 chars)...</text>
+    <text x="696" y="172" font-size="13" fill="#CBD5E1">The city transit authority announced a new light-rail...</text>
+
+    <rect x="680" y="204" width="140" height="34" rx="8" fill="#E11D48"/>
+    <text x="750" y="226" text-anchor="middle" font-size="13.5" font-weight="700" fill="#FFFFFF">✨ Summarize</text>
+
+    <rect x="680" y="254" width="440" height="56" rx="8" fill="#0F2537" stroke="#22D3EE"/>
+    <text x="696" y="276" font-size="12" font-weight="700" fill="#67E8F9">SUMMARY · 1 chunk · 0.8s</text>
+    <text x="696" y="296" font-size="13" fill="#F1F5F9">Downtown light-rail line opens Nov 3; fares $2.50 for 3 months.</text>
+  </g>
+</svg>
