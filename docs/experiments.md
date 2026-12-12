@@ -28,7 +28,8 @@ Run `uv run summarizer-quality` to create a review report using the small curate
 cases in `configs/quality_cases.jsonl`. Review each result's factuality and coverage,
 record notes in `human_review`, and compare with the source and reference. The
 repeated-trigram and source-number flags are rough signals: they can have false
-positives or miss unsupported claims, and are not factuality scores. Three synthetic
-cases are a starting smoke test, not a representative benchmark. Expand the set
+positives or miss unsupported claims, and are not factuality scores. Four synthetic
+cases (three single-chunk and one multi-chunk) are a starting smoke test, not a
+representative benchmark. Expand the set
 with reviewed, representative data before using it to make model-selection decisions.
 Keep reports private if the source or summaries are sensitive.

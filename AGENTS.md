@@ -5,6 +5,13 @@ This file is persistent project context for coding agents. Inspect the current t
 not a substitute for current evidence. Preserve existing user changes. Do not print,
 commit, or ask the user to paste credentials into chat.
 
+## Documentation map
+
+Canonical guides live in `docs/`: `docs/README.md` (index), `docs/PROJECT.md`
+(architecture & design decisions), `docs/LOCAL_SETUP.md` (local `uv`/Streamlit/Docker),
+`docs/AWS.md` (from-scratch AWS/SageMaker setup & cleanup), `docs/GOOGLE_COLAB.md`
+(Colab notebook + hosted Colab MCP setup), and `docs/TROUBLESHOOTING.md`.
+
 ## Verified Google Colab L4 run (2026-12-12)
 
 `notebooks/colab_summarizer_training.ipynb` (24 cells) was executed end to end on a

@@ -57,11 +57,19 @@ uv run --locked --extra ui summarizer-train
 uv run --locked --extra ui summarizer-evaluate --model artifacts/models/latest --output artifacts/evaluations/finetuned.json
 ```
 
-The default selection is 1,000 training records and 100 each for validation and
+The default selection is 2,000 training records and 100 each for validation and
 test, but ingestion downloads the full dataset. Downloads and training require
 time and disk space; training can be slow without a GPU. Adjust `configs/data.yaml`
-and `configs/train.yaml` as needed. See [local development](docs/local-development.md)
-and [evaluation](docs/evaluation.md) for details.
+and `configs/train.yaml` as needed.
+
+## Documentation
+
+See the **[documentation index](docs/README.md)** for full guides:
+- [Project overview & architecture](docs/PROJECT.md)
+- [Local setup, training & Streamlit testing](docs/LOCAL_SETUP.md)
+- [AWS deployment guide](docs/AWS.md)
+- [Google Colab & Colab MCP guide](docs/GOOGLE_COLAB.md)
+- [Troubleshooting & FAQ](docs/TROUBLESHOOTING.md)
 
 ### Test the API and project
 
