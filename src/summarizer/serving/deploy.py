@@ -427,7 +427,8 @@ class EndpointStoppedError(RuntimeError):
     """The SageMaker endpoint does not exist or is not in service."""
 
 
-_STOPPED_CODES = ("ValidationException", "EndpointNotFoundException", "ResourceNotFound")
+_STOPPED_CODES = ("ValidationError", "ValidationException",
+                  "EndpointNotFoundException", "ResourceNotFound")
 
 
 def invoke(runtime, text: str, endpoint: str = ENDPOINT_NAME) -> dict:

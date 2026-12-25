@@ -36,6 +36,15 @@ def test_invoke_returns_parsed_summary():
 
 def test_invoke_maps_missing_endpoint_to_stopped_error():
     runtime = FakeRuntime(error=ClientError(
+        {"Error": {"Code": "ValidationError",
+                   "Message": "Endpoint udssummarizer not found"}},
+        "InvokeEndpoint"))
+    with pytest.raises(deploy.EndpointStoppedError):
+        deploy.invoke(runtime, "hello")
+
+
+def test_invoke_maps_validation_exception_to_stopped_error():
+    runtime = FakeRuntime(error=ClientError(
         {"Error": {"Code": "ValidationException",
                    "Message": "Could not find endpoint udssummarizer"}},
         "InvokeEndpoint"))
