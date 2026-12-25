@@ -28,7 +28,7 @@ MODEL_S3_ARN = (
 )
 DLC_IMAGE = (
     "763104351884.dkr.ecr.us-east-1.amazonaws.com/"
-    "huggingface-pytorch-inference:2.6.0-transformers5.5.3-gpu-py312-cu124-ubuntu22.04-v2.2"
+    "huggingface-pytorch-inference:2.6.0-transformers4.51.3-gpu-py312-cu124-ubuntu22.04-v2.3"
 )
 DLC_REPO_ARN = (
     "arn:aws:ecr:us-east-1:763104351884:repository/huggingface-pytorch-inference"

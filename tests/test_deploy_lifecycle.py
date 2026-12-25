@@ -204,3 +204,9 @@ def test_start_recreates_stack_when_image_changed():
     assert sm.deleted_model
     assert sm.deleted_endpoint
     assert sm.created_model["PrimaryContainer"]["Image"] == deploy.DLC_IMAGE
+
+
+def test_dlc_transformers_major_matches_local():
+    import transformers
+    assert f"-transformers{transformers.__version__.split('.')[0]}." in deploy.DLC_IMAGE, \
+        "container transformers major must match the local lockfile"
