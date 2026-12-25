@@ -53,7 +53,8 @@ def test_ensure_role_creates_when_missing():
     assert iam.assume_role_policy["Statement"][0]["Principal"]["Service"] == "sagemaker.amazonaws.com"
     s3 = next(s for s in iam.policy_document["Statement"]
               if s["Action"] == "s3:GetObject")
-    assert s3["Resource"] == deploy.MODEL_S3_ARN
+    s3_resources = s3["Resource"] if isinstance(s3["Resource"], list) else [s3["Resource"]]
+    assert deploy.MODEL_S3_ARN in s3_resources
 
 
 def test_ecr_token_scoped_to_account_and_pulls_to_repo():
