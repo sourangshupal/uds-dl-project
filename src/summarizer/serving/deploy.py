@@ -2,6 +2,7 @@ import argparse
 import json
 import sys
 import time
+from pathlib import Path
 
 import boto3
 from botocore.config import Config
