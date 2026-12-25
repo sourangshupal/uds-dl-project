@@ -28,7 +28,10 @@ MODEL_S3_ARN = (
 )
 DLC_IMAGE = (
     "763104351884.dkr.ecr.us-east-1.amazonaws.com/"
-    "pytorch-inference:2.6.0-gpu-py312-cu124-ubuntu22.04-sagemaker"
+    "huggingface-pytorch-inference:2.6.0-transformers5.5.3-gpu-py312-cu124-ubuntu22.04-v2.2"
+)
+DLC_REPO_ARN = (
+    "arn:aws:ecr:us-east-1:763104351884:repository/huggingface-pytorch-inference"
 )
 
 UI_SERVICE_NAME = "uds-summarizer-ui"
@@ -100,7 +103,7 @@ def ensure_role(iam) -> str:
                     "ecr:GetDownloadUrlForLayer",
                     "ecr:BatchGetImage",
                 ],
-                "Resource": "arn:aws:ecr:us-east-1:763104351884:repository/pytorch-inference",
+                "Resource": DLC_REPO_ARN,
             },
         ],
     }
@@ -246,6 +249,11 @@ def deploy_ui(cloudformation, ecr) -> str:
         stack = cloudformation.describe_stacks(StackName=UI_STACK_NAME)["Stacks"][0]
         if stack["StackStatus"] in ("CREATE_COMPLETE", "UPDATE_COMPLETE"):
             return _stack_endpoint(stack)
+        if stack["StackStatus"] in ("CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS",
+                                    "REVIEW_IN_PROGRESS", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS"):
+            _wait_for_stack(cloudformation)
+            stack = cloudformation.describe_stacks(StackName=UI_STACK_NAME)["Stacks"][0]
+            return _stack_endpoint(stack)
         cloudformation.delete_stack(StackName=UI_STACK_NAME)
         _wait_for_stack(cloudformation, gone=True)
     except ClientError as e:
@@ -261,7 +269,7 @@ def deploy_ui(cloudformation, ecr) -> str:
     return _stack_endpoint(stack)
 
 
-def _wait_for_stack(cloudformation, gone: bool = False, timeout_seconds: int = 15 * 60) -> None:
+def _wait_for_stack(cloudformation, gone: bool = False, timeout_seconds: int = 45 * 60) -> None:
     deadline = time.monotonic() + timeout_seconds
     while True:
         try:
@@ -305,7 +313,8 @@ def start(sagemaker, iam, wait: bool = True) -> str:
     model_changed = False
     try:
         model = sagemaker.describe_model(ModelName=MODEL_NAME)
-        if model.get("PrimaryContainer", {}).get("ModelDataUrl") != MODEL_S3_URI:
+        container = model.get("PrimaryContainer", {})
+        if container.get("ModelDataUrl") != MODEL_S3_URI or container.get("Image") != DLC_IMAGE:
             sagemaker.delete_model(ModelName=MODEL_NAME)
             model_changed = True
     except ClientError as e:

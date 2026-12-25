@@ -7,10 +7,11 @@ from summarizer.serving import deploy
 
 
 class FakeCloudFormation:
-    def __init__(self, exists=False):
+    def __init__(self, exists=False, in_progress_first=False):
         self.exists = exists
         self.created = None
         self.deleted = False
+        self._in_progress_pending = in_progress_first
 
     def _missing(self):
         return ClientError({"Error": {"Code": "ValidationError",
@@ -103,6 +104,14 @@ def test_deploy_ui_idempotent_when_stack_exists():
     cf = FakeCloudFormation(exists=True)
     url = deploy.deploy_ui(cf, FakeEcr(exists=True))
     assert cf.created is None
+    assert url.startswith("https://")
+
+
+def test_deploy_ui_waits_for_in_progress_stack():
+    cf = FakeCloudFormation(exists=True, in_progress_first=True)
+    url = deploy.deploy_ui(cf, FakeEcr(exists=True))
+    assert cf.created is None
+    assert not cf.deleted
     assert url.startswith("https://")
 
 

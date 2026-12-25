@@ -27,6 +27,7 @@ class FakeSageMaker:
         self.config_exists = config_exists
         self.model_exists = model_exists
         self.model_uri = deploy.MODEL_S3_URI
+        self.model_image = deploy.DLC_IMAGE
         self.status = status
         self._delete_polls = 0
         self.created_model = None
@@ -98,7 +99,8 @@ class FakeSageMaker:
     def describe_model(self, ModelName):
         if not self.model_exists:
             raise self._validation("DescribeModel", "not found")
-        return {"PrimaryContainer": {"ModelDataUrl": self.model_uri}}
+        return {"PrimaryContainer": {"ModelDataUrl": self.model_uri,
+                                     "Image": self.model_image}}
 
     def delete_model(self, ModelName):
         if not self.model_exists:
@@ -192,3 +194,13 @@ def test_start_swallows_already_exists_races():
     iam = FakeIam()
     assert deploy.start(sm, iam, wait=False) == "creating"
     assert sm.created_endpoint is not None
+
+
+def test_start_recreates_stack_when_image_changed():
+    sm = FakeSageMaker(endpoint_exists=True, model_exists=True)
+    sm.model_image = "old-image:latest"
+    iam = FakeIam()
+    assert deploy.start(sm, iam, wait=False) == "creating"
+    assert sm.deleted_model
+    assert sm.deleted_endpoint
+    assert sm.created_model["PrimaryContainer"]["Image"] == deploy.DLC_IMAGE
