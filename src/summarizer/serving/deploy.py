@@ -285,6 +285,20 @@ def _already_exists(exc: ClientError) -> bool:
         "already exist" in exc.response.get("Error", {}).get("Message", "").lower()
 
 
+def _wait_endpoint_gone(sagemaker, timeout_seconds: int = 600) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        try:
+            sagemaker.describe_endpoint(EndpointName=ENDPOINT_NAME)
+        except ClientError as e:
+            if _is_code(e, "ValidationException"):
+                return
+            raise
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"endpoint did not delete within {timeout_seconds}s")
+        time.sleep(5)
+
+
 def start(sagemaker, iam, wait: bool = True) -> str:
     ensure_role(iam)
     model_changed = False
@@ -324,6 +338,7 @@ def start(sagemaker, iam, wait: bool = True) -> str:
         return "exists"
     if endpoint_exists:
         sagemaker.delete_endpoint(EndpointName=ENDPOINT_NAME)
+        _wait_endpoint_gone(sagemaker)
     if model_changed:
         try:
             sagemaker.delete_endpoint_config(EndpointConfigName=ENDPOINT_CONFIG_NAME)

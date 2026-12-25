@@ -28,6 +28,7 @@ class FakeSageMaker:
         self.model_exists = model_exists
         self.model_uri = deploy.MODEL_S3_URI
         self.status = status
+        self._delete_polls = 0
         self.created_model = None
         self.created_config = None
         self.created_endpoint = None
@@ -41,6 +42,11 @@ class FakeSageMaker:
     def describe_endpoint(self, EndpointName):
         if not self.endpoint_exists:
             raise self._validation("DescribeEndpoint", f"Could not find endpoint {EndpointName}")
+        if self.status == "Deleting":
+            self._delete_polls += 1
+            if self._delete_polls >= 2:
+                self.endpoint_exists = False
+                raise self._validation("DescribeEndpoint", f"Could not find endpoint {EndpointName}")
         return {"EndpointName": EndpointName, "EndpointStatus": self.status,
                 "EndpointConfigName": deploy.ENDPOINT_CONFIG_NAME}
 
@@ -60,6 +66,9 @@ class FakeSageMaker:
         self.config_exists = True
 
     def create_endpoint(self, **kwargs):
+        if self.endpoint_exists:
+            raise self._validation("CreateEndpoint",
+                                   f'Cannot create already existing endpoint "{deploy.ENDPOINT_NAME}"')
         self.created_endpoint = kwargs
         self.endpoint_exists = True
         self.status = "InService"
@@ -68,7 +77,8 @@ class FakeSageMaker:
         if not self.endpoint_exists:
             raise self._validation("DeleteEndpoint", "not found")
         self.deleted_endpoint = True
-        self.endpoint_exists = False
+        self.status = "Deleting"
+        self._delete_polls = 0
 
     def delete_endpoint_config(self, EndpointConfigName):
         if not self.config_exists:
