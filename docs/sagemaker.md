@@ -56,13 +56,15 @@ uv run summarizer-endpoint deploy-ui   # prints the docker build/push commands
 docker build -f docker/Dockerfile.ui -t <acct>.dkr.ecr.us-east-1.amazonaws.com/uds-summarizer-ui:latest .
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <acct>.dkr.ecr.us-east-1.amazonaws.com
 docker push <acct>.dkr.ecr.us-east-1.amazonaws.com/uds-summarizer-ui:latest
-uv run summarizer-endpoint deploy-ui   # create the CloudFormation stack from the pushed image
+uv run summarizer-endpoint deploy-ui   # create the Express Mode service from the pushed image
 ```
 
-`deploy-ui` creates a CloudFormation stack (`uds-summarizer-ui`) with a task execution
-role, a task role scoped to `sagemaker:InvokeEndpoint` on this endpoint, an
-infrastructure role, and the `AWS::ECS::ExpressGatewayService` itself (256 CPU /
-512 MB, health check on `/`, port 8501). It prints the `*.ecs.us-east-1.on.aws`
-endpoint URL. Fargate/ALB costs run ~$10-20/month while the service is up; scale the
-service to 0 tasks between demos to stop Fargate charges. The UI shows an
-"endpoint is stopped" message with start instructions whenever the endpoint is down.
+`deploy-ui` ensures three IAM roles (task execution role with the managed
+`AmazonECSTaskExecutionRolePolicy`, a task role scoped to `sagemaker:InvokeEndpoint` on
+this endpoint, and an infrastructure role with
+`AmazonECSInfrastructureRoleforExpressGatewayServices`), then creates the service via
+the ECS Express Gateway API (256 CPU / 512 MB defaults, port 8501) and prints the
+`*.ecs.us-east-1.on.aws` endpoint URL once the service is ACTIVE. Fargate/ALB costs run
+~$10-20/month while the service is up; scale the service to 0 tasks between demos to
+stop Fargate charges. The UI shows an "endpoint is stopped" message with start
+instructions whenever the endpoint is down.
