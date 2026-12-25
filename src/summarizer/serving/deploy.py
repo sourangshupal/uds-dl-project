@@ -167,14 +167,14 @@ MANAGED_INFRA_ARN = (
 
 
 def ensure_ui_execution_role(iam) -> str:
-    if not _role_exists(iam, UI_EXECUTION_ROLE_NAME):
-        try:
+    try:
+        if not _role_exists(iam, UI_EXECUTION_ROLE_NAME):
             iam.create_role(RoleName=UI_EXECUTION_ROLE_NAME,
                             AssumeRolePolicyDocument=json.dumps(_ecs_tasks_trust()))
-            iam.attach_role_policy(RoleName=UI_EXECUTION_ROLE_NAME, PolicyArn=MANAGED_EXEC_ARN)
-        except ClientError as e:
-            if not _is_code(e, "EntityAlreadyExists"):
-                raise
+        iam.attach_role_policy(RoleName=UI_EXECUTION_ROLE_NAME, PolicyArn=MANAGED_EXEC_ARN)
+    except ClientError as e:
+        if not _is_code(e, "EntityAlreadyExists"):
+            raise
     return f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_EXECUTION_ROLE_NAME}"
 
 
@@ -187,15 +187,15 @@ def ensure_ui_task_role(iam) -> str:
             "Resource": ENDPOINT_ARN,
         }],
     }
-    if not _role_exists(iam, UI_TASK_ROLE_NAME):
-        try:
+    try:
+        if not _role_exists(iam, UI_TASK_ROLE_NAME):
             iam.create_role(RoleName=UI_TASK_ROLE_NAME,
                             AssumeRolePolicyDocument=json.dumps(_ecs_tasks_trust()))
-            iam.put_role_policy(RoleName=UI_TASK_ROLE_NAME, PolicyName=UI_TASK_ROLE_NAME,
-                                PolicyDocument=json.dumps(policy))
-        except ClientError as e:
-            if not _is_code(e, "EntityAlreadyExists"):
-                raise
+        iam.put_role_policy(RoleName=UI_TASK_ROLE_NAME, PolicyName=UI_TASK_ROLE_NAME,
+                            PolicyDocument=json.dumps(policy))
+    except ClientError as e:
+        if not _is_code(e, "EntityAlreadyExists"):
+            raise
     return f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_TASK_ROLE_NAME}"
 
 
@@ -208,14 +208,14 @@ def ensure_ui_infra_role(iam) -> str:
             "Action": "sts:AssumeRole",
         }],
     }
-    if not _role_exists(iam, UI_INFRA_ROLE_NAME):
-        try:
+    try:
+        if not _role_exists(iam, UI_INFRA_ROLE_NAME):
             iam.create_role(RoleName=UI_INFRA_ROLE_NAME,
                             AssumeRolePolicyDocument=json.dumps(trust))
-            iam.attach_role_policy(RoleName=UI_INFRA_ROLE_NAME, PolicyArn=MANAGED_INFRA_ARN)
-        except ClientError as e:
-            if not _is_code(e, "EntityAlreadyExists"):
-                raise
+        iam.attach_role_policy(RoleName=UI_INFRA_ROLE_NAME, PolicyArn=MANAGED_INFRA_ARN)
+    except ClientError as e:
+        if not _is_code(e, "EntityAlreadyExists"):
+            raise
     return f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_INFRA_ROLE_NAME}"
 
 
@@ -453,28 +453,64 @@ def invoke(runtime, text: str, endpoint: str = ENDPOINT_NAME) -> dict:
     return payload
 
 
+_RETRY_SLEEP_SECONDS = 10
+_NOT_FOUND_MARKERS = ("could not find", "not found", "does not exist")
+_CONFLICT_CODES = ("ValidationException", "DeleteConflict", "ResourceInUseException",
+                   "ResourceInUse")
+
+
+def _is_not_found(exc: ClientError) -> bool:
+    message = exc.response.get("Error", {}).get("Message", "").lower()
+    return any(marker in message for marker in _NOT_FOUND_MARKERS)
+
+
+def _delete_with_retry(delete_fn, retries: int = 6) -> bool:
+    """Delete, treating not-found as success and in-use conflicts as retryable.
+
+    Returns True when a delete actually happened. Raises on any other error.
+    """
+    for attempt in range(retries):
+        try:
+            delete_fn()
+            return True
+        except ClientError as e:
+            if _is_not_found(e):
+                return False
+            code = e.response.get("Error", {}).get("Code")
+            if code in _CONFLICT_CODES and attempt < retries - 1:
+                time.sleep(_RETRY_SLEEP_SECONDS)
+                continue
+            raise
+    return False
+
+
+def _wait_gateway_gone(ecs, timeout_seconds: int = 15 * 60) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        if _describe_gateway(ecs) is None:
+            return
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"express service did not delete within {timeout_seconds}s")
+        time.sleep(_RETRY_SLEEP_SECONDS)
+
+
 def destroy_all(sagemaker, iam, ecs=None, ecr=None) -> list[str]:
     deleted: list[str] = []
     if ecs is not None and _describe_gateway(ecs) is not None:
         ecs.delete_express_gateway_service(serviceArn=UI_SERVICE_ARN)
+        _wait_gateway_gone(ecs)
         deleted.append(UI_SERVICE_NAME)
     state = stop(sagemaker)
     if state == "deleted":
         deleted.append(ENDPOINT_NAME)
-    try:
-        sagemaker.delete_endpoint_config(EndpointConfigName=ENDPOINT_CONFIG_NAME)
+        _wait_endpoint_gone(sagemaker)
+    if _delete_with_retry(lambda: sagemaker.delete_endpoint_config(
+            EndpointConfigName=ENDPOINT_CONFIG_NAME)):
         deleted.append(ENDPOINT_CONFIG_NAME)
-    except ClientError as e:
-        if not _is_code(e, "ValidationException"):
-            raise
-    try:
-        sagemaker.delete_model(ModelName=MODEL_NAME)
+    if _delete_with_retry(lambda: sagemaker.delete_model(ModelName=MODEL_NAME)):
         deleted.append(MODEL_NAME)
-    except ClientError as e:
-        if not _is_code(e, "ValidationException"):
-            raise
     if _role_exists(iam):
-        delete_role(iam)
+        _delete_with_retry(lambda: delete_role(iam))
         deleted.append(ROLE_NAME)
     ui_roles = (
         (UI_INSTANCE_ROLE_NAME, UI_INSTANCE_ROLE_NAME, ()),
@@ -485,15 +521,13 @@ def destroy_all(sagemaker, iam, ecs=None, ecr=None) -> list[str]:
     )
     for role_name, policy_name, managed_arns in ui_roles:
         if _role_exists(iam, role_name):
-            delete_role(iam, role_name, policy_name, managed_arns)
+            _delete_with_retry(lambda rn=role_name, pn=policy_name, ma=managed_arns:
+                               delete_role(iam, rn, pn, ma))
             deleted.append(role_name)
     if ecr is not None:
-        try:
-            ecr.delete_repository(repositoryName=UI_ECR_REPO, force=True)
+        if _delete_with_retry(lambda: ecr.delete_repository(repositoryName=UI_ECR_REPO,
+                                                            force=True)):
             deleted.append(UI_ECR_REPO)
-        except ClientError as e:
-            if not _is_code(e, "RepositoryNotFoundException"):
-                raise
     return deleted
 
 

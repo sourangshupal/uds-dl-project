@@ -168,21 +168,43 @@ def test_destroy_all_now_includes_ui():
 class _FakeSageMaker:
     def __init__(self, endpoint_exists=True):
         self.endpoint_exists = endpoint_exists
+        self.endpoint_status = "InService"
         self.config_exists = True
         self.model_exists = True
+        self._delete_polls = 0
 
     def _validation(self, op):
         return ClientError({"Error": {"Code": "ValidationException", "Message": "not found"}}, op)
 
+    def describe_endpoint(self, EndpointName):
+        if not self.endpoint_exists:
+            raise self._validation("DescribeEndpoint")
+        if self.endpoint_status == "Deleting":
+            self._delete_polls += 1
+            if self._delete_polls >= 2:
+                self.endpoint_exists = False
+                raise self._validation("DescribeEndpoint")
+        return {"EndpointStatus": self.endpoint_status}
+
     def delete_endpoint(self, EndpointName):
         if not self.endpoint_exists:
             raise self._validation("DeleteEndpoint")
-        self.endpoint_exists = False
+        self.endpoint_status = "Deleting"
+
+    def describe_endpoint_config(self, EndpointConfigName):
+        if not self.config_exists:
+            raise self._validation("DescribeEndpointConfig")
+        return {}
 
     def delete_endpoint_config(self, EndpointConfigName):
         if not self.config_exists:
             raise self._validation("DeleteEndpointConfig")
         self.config_exists = False
+
+    def describe_model(self, ModelName):
+        if not self.model_exists:
+            raise self._validation("DescribeModel")
+        return {"PrimaryContainer": {"ModelDataUrl": deploy.MODEL_S3_URI, "Image": deploy.DLC_IMAGE}}
 
     def delete_model(self, ModelName):
         if not self.model_exists:
