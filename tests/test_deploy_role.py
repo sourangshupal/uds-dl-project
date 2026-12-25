@@ -53,7 +53,7 @@ def test_ensure_role_creates_when_missing():
     assert iam.assume_role_policy["Statement"][0]["Principal"]["Service"] == "sagemaker.amazonaws.com"
     s3 = next(s for s in iam.policy_document["Statement"]
               if s["Action"] == "s3:GetObject")
-    assert s3["Resource"] == deploy.MODEL_S3_URI
+    assert s3["Resource"] == deploy.MODEL_S3_ARN
 
 
 def test_ensure_role_idempotent():

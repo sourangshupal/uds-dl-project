@@ -23,6 +23,10 @@ MODEL_S3_URI = (
     "s3://sagemaker-us-east-1-685057748560/uds-summarizer/jobs/"
     "uds-50587752661-1/output/uds-50587752661-1/output/model.tar.gz"
 )
+MODEL_S3_ARN = (
+    "arn:aws:s3:::sagemaker-us-east-1-685057748560/uds-summarizer/jobs/"
+    "uds-50587752661-1/output/uds-50587752661-1/output/model.tar.gz"
+)
 DLC_IMAGE = (
     "763104351884.dkr.ecr.us-east-1.amazonaws.com/"
     "pytorch-inference:2.6.0-gpu-py312-cu124-ubuntu22.04-sagemaker"
@@ -78,25 +82,29 @@ def _is_code(exc: ClientError, code: str) -> bool:
 def ensure_role(iam) -> str:
     try:
         iam.get_role(RoleName=ROLE_NAME)
-        return ROLE_ARN
     except ClientError as e:
         if not _is_code(e, "NoSuchEntity"):
             raise
-    trust = {
-        "Version": "2012-10-17",
-        "Statement": [{
-            "Effect": "Allow",
-            "Principal": {"Service": "sagemaker.amazonaws.com"},
-            "Action": "sts:AssumeRole",
-        }],
-    }
+        trust = {
+            "Version": "2012-10-17",
+            "Statement": [{
+                "Effect": "Allow",
+                "Principal": {"Service": "sagemaker.amazonaws.com"},
+                "Action": "sts:AssumeRole",
+            }],
+        }
+        try:
+            iam.create_role(RoleName=ROLE_NAME, AssumeRolePolicyDocument=json.dumps(trust))
+        except ClientError as e:
+            if not _is_code(e, "EntityAlreadyExists"):
+                raise
     policy = {
         "Version": "2012-10-17",
         "Statement": [
             {
                 "Effect": "Allow",
                 "Action": "s3:GetObject",
-                "Resource": MODEL_S3_URI,
+                "Resource": MODEL_S3_ARN,
             },
             {
                 "Effect": "Allow",
@@ -120,16 +128,12 @@ def ensure_role(iam) -> str:
             },
         ],
     }
-    try:
-        iam.create_role(RoleName=ROLE_NAME, AssumeRolePolicyDocument=json.dumps(trust))
-        iam.put_role_policy(
-            RoleName=ROLE_NAME,
-            PolicyName="uds-summarizer-endpoint",
-            PolicyDocument=json.dumps(policy),
-        )
-    except ClientError as e:
-        if not _is_code(e, "EntityAlreadyExists"):
-            raise
+    # Upsert: the role may already exist from a partial run that failed before policy attach.
+    iam.put_role_policy(
+        RoleName=ROLE_NAME,
+        PolicyName="uds-summarizer-endpoint",
+        PolicyDocument=json.dumps(policy),
+    )
     return ROLE_ARN
 
 
