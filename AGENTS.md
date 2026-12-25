@@ -193,7 +193,8 @@ Live AWS stack, all managed by `uv run summarizer-endpoint` (see `docs/sagemaker
   accounts since 2026-04-30; ECS Express is AWS's replacement):
   `https://ud-58be65615b3d4b53b0c538bd65039b4f.ecs.us-east-1.on.aws` — ECR image
   `uds-summarizer-ui`, task role scoped to `sagemaker:InvokeEndpoint` on this
-  endpoint only. Fargate/ALB runs ~$10-20/month while active.
+  endpoint only. Runs ~$50-60/month while active (1 vCPU/2 GB Fargate task +
+  shared ALB); `destroy-all` removes it.
 - Full teardown: `uv run summarizer-endpoint destroy-all` (endpoint, config,
   model, all IAM roles, ECR repo, Express service). S3 training artifacts are
   preserved; `model-with-code.tar.gz` is safe to delete after teardown.
