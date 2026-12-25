@@ -1,10 +1,7 @@
 import argparse
-import io
 import json
 import sys
-import tarfile
 import time
-from pathlib import Path
 
 import boto3
 from botocore.config import Config
@@ -21,12 +18,12 @@ ROLE_ARN = f"arn:aws:iam::{ACCOUNT_ID}:role/{ROLE_NAME}"
 INSTANCE_TYPE = "ml.g4dn.xlarge"
 
 MODEL_S3_URI = (
-    "s3://sagemaker-us-east-1-685057748560/uds-summarizer/jobs/"
-    "uds-50587752661-1/output/uds-50587752661-1/output/model.tar.gz"
+    "s3://sagemaker-us-east-1-685057748560/uds-summarizer/serving/"
+    "model-with-code.tar.gz"
 )
 MODEL_S3_ARN = (
-    "arn:aws:s3:::sagemaker-us-east-1-685057748560/uds-summarizer/jobs/"
-    "uds-50587752661-1/output/uds-50587752661-1/output/model.tar.gz"
+    "arn:aws:s3:::sagemaker-us-east-1-685057748560/uds-summarizer/serving/"
+    "model-with-code.tar.gz"
 )
 DLC_IMAGE = (
     "763104351884.dkr.ecr.us-east-1.amazonaws.com/"
@@ -40,34 +37,6 @@ UI_INSTANCE_ROLE_NAME = "uds-summarizer-ui-instance"
 UI_ACCESS_ROLE_NAME = "uds-summarizer-ui-access"
 ENDPOINT_ARN = f"arn:aws:sagemaker:{REGION}:{ACCOUNT_ID}:endpoint/{ENDPOINT_NAME}"
 UI_IMAGE_URI = f"{ACCOUNT_ID}.dkr.ecr.{REGION}.amazonaws.com/{UI_ECR_REPO}:latest"
-
-SAGEMAKER_SOURCE_S3_URI = (
-    "s3://sagemaker-us-east-1-685057748560/uds-summarizer/serving/sourcedir.tar.gz"
-)
-SOURCE_BUCKET = "sagemaker-us-east-1-685057748560"
-SOURCE_KEY = "uds-summarizer/serving/sourcedir.tar.gz"
-SOURCE_S3_ARN = f"arn:aws:s3:::{SOURCE_BUCKET}/{SOURCE_KEY}"
-
-
-def _split_s3_uri(uri: str) -> tuple[str, str]:
-    rest = uri.removeprefix("s3://")
-    bucket, _, key = rest.partition("/")
-    return bucket, key
-
-
-def upload_sourcedir(s3) -> None:
-    """Bundle the serving code (flat layout, as the container imports it) and upload."""
-    package_root = Path(__file__).resolve().parent.parent
-    files = {
-        "inference.py": package_root / "serving" / "inference.py",
-        "predictor.py": package_root / "inference" / "predictor.py",
-    }
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        for arcname, path in files.items():
-            tar.add(path, arcname=arcname)
-    buf.seek(0)
-    s3.put_object(Bucket=SOURCE_BUCKET, Key=SOURCE_KEY, Body=buf)
 
 
 def client(name: str):
@@ -106,7 +75,7 @@ def ensure_role(iam) -> str:
             {
                 "Effect": "Allow",
                 "Action": "s3:GetObject",
-                "Resource": [MODEL_S3_ARN, SOURCE_S3_ARN],
+                "Resource": MODEL_S3_ARN,
             },
             {
                 "Effect": "Allow",
@@ -316,7 +285,7 @@ def _already_exists(exc: ClientError) -> bool:
         "already exist" in exc.response.get("Error", {}).get("Message", "").lower()
 
 
-def start(sagemaker, iam, s3=None, wait: bool = True) -> str:
+def start(sagemaker, iam, wait: bool = True) -> str:
     ensure_role(iam)
     try:
         existing = sagemaker.describe_endpoint(EndpointName=ENDPOINT_NAME)
@@ -326,9 +295,13 @@ def start(sagemaker, iam, s3=None, wait: bool = True) -> str:
     except ClientError as e:
         if not _is_code(e, "ValidationException"):
             raise
-    if s3 is None:
-        s3 = client("s3")
-    upload_sourcedir(s3)
+    try:
+        model = sagemaker.describe_model(ModelName=MODEL_NAME)
+        if model.get("PrimaryContainer", {}).get("ModelDataUrl") != MODEL_S3_URI:
+            sagemaker.delete_model(ModelName=MODEL_NAME)
+    except ClientError as e:
+        if not _is_code(e, "ValidationException"):
+            raise
     try:
         sagemaker.create_model(
             ModelName=MODEL_NAME,
@@ -336,10 +309,7 @@ def start(sagemaker, iam, s3=None, wait: bool = True) -> str:
                 "Image": DLC_IMAGE,
                 "ModelDataUrl": MODEL_S3_URI,
                 "Mode": "SingleModel",
-                "Environment": {
-                    "SAGEMAKER_PROGRAM": "inference.py",
-                    "SAGEMAKER_SUBMIT_DIRECTORY": SAGEMAKER_SOURCE_S3_URI,
-                },
+                "Environment": {"SAGEMAKER_PROGRAM": "inference.py"},
             },
             ExecutionRoleArn=ROLE_ARN,
         )

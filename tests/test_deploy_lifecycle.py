@@ -1,7 +1,3 @@
-import io
-import json
-import tarfile
-
 from botocore.exceptions import ClientError
 
 from summarizer.serving import deploy
@@ -24,20 +20,13 @@ class FakeIam:
         pass
 
 
-class FakeS3:
-    def __init__(self):
-        self.objects = {}
-
-    def put_object(self, Bucket, Key, Body):
-        self.objects[(Bucket, Key)] = Body.read() if hasattr(Body, "read") else Body
-
-
 class FakeSageMaker:
     def __init__(self, endpoint_exists=False, config_exists=True, status="InService",
                  model_exists=False):
         self.endpoint_exists = endpoint_exists
         self.config_exists = config_exists
         self.model_exists = model_exists
+        self.model_uri = deploy.MODEL_S3_URI
         self.status = status
         self.created_model = None
         self.created_config = None
@@ -99,32 +88,41 @@ class FakeSageMaker:
     def describe_model(self, ModelName):
         if not self.model_exists:
             raise self._validation("DescribeModel", "not found")
-        return {"PrimaryContainer": {"ModelDataUrl": deploy.MODEL_S3_URI}}
+        return {"PrimaryContainer": {"ModelDataUrl": self.model_uri}}
+
+    def delete_model(self, ModelName):
+        if not self.model_exists:
+            raise self._validation("DeleteModel", "not found")
+        self.deleted_model = True
+        self.model_exists = False
 
 
 def test_start_creates_full_stack_when_nothing_exists():
-    sm, iam, s3 = FakeSageMaker(config_exists=False), FakeIam(), FakeS3()
-    assert deploy.start(sm, iam, s3, wait=False) == "creating"
+    sm, iam = FakeSageMaker(config_exists=False), FakeIam()
+    assert deploy.start(sm, iam, wait=False) == "creating"
     container = sm.created_model["PrimaryContainer"]
     assert container["Image"] == deploy.DLC_IMAGE
     assert container["ModelDataUrl"] == deploy.MODEL_S3_URI
-    assert container["Environment"]["SAGEMAKER_PROGRAM"] == "inference.py"
+    assert container["Environment"] == {"SAGEMAKER_PROGRAM": "inference.py"}
     variant = sm.created_config["ProductionVariants"][0]
     assert variant["InstanceType"] == "ml.g4dn.xlarge"
     assert variant["InitialInstanceCount"] == 1
     assert sm.created_config["EndpointConfigName"] == deploy.ENDPOINT_CONFIG_NAME
     assert sm.created_endpoint["EndpointConfigName"] == deploy.ENDPOINT_CONFIG_NAME
-    # sourcedir tarball uploaded, containing the two flat files the container imports
-    bucket, key = deploy._split_s3_uri(deploy.SAGEMAKER_SOURCE_S3_URI)
-    buf = io.BytesIO(s3.objects[(bucket, key)])
-    names = tarfile.open(fileobj=buf, mode="r:gz").getnames()
-    assert "inference.py" in names
-    assert "predictor.py" in names
+
+
+def test_start_recreates_model_when_uri_changed():
+    sm = FakeSageMaker(model_exists=True)
+    sm.model_uri = "s3://old-artifact/model.tar.gz"
+    iam = FakeIam()
+    assert deploy.start(sm, iam, wait=False) == "creating"
+    assert sm.deleted_model
+    assert sm.created_model["PrimaryContainer"]["ModelDataUrl"] == deploy.MODEL_S3_URI
 
 
 def test_start_wait_returns_in_service():
-    sm, iam, s3 = FakeSageMaker(), FakeIam(), FakeS3()
-    assert deploy.start(sm, iam, s3, wait=True) == "in-service"
+    sm, iam = FakeSageMaker(), FakeIam()
+    assert deploy.start(sm, iam, wait=True) == "in-service"
 
 
 def test_start_is_noop_when_endpoint_exists():
@@ -161,14 +159,14 @@ def test_status_when_nothing_exists():
 
 def test_start_recreates_failed_endpoint():
     sm = FakeSageMaker(endpoint_exists=True, status="Failed")
-    iam, s3 = FakeIam(), FakeS3()
-    assert deploy.start(sm, iam, s3, wait=False) == "creating"
+    iam = FakeIam()
+    assert deploy.start(sm, iam, wait=False) == "creating"
     assert sm.deleted_endpoint
     assert sm.created_endpoint is not None
 
 
 def test_start_swallows_already_exists_races():
     sm = FakeSageMaker(model_exists=True, config_exists=True)
-    iam, s3 = FakeIam(), FakeS3()
-    assert deploy.start(sm, iam, s3, wait=False) == "creating"
+    iam = FakeIam()
+    assert deploy.start(sm, iam, wait=False) == "creating"
     assert sm.created_endpoint is not None

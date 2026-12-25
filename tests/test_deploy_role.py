@@ -53,8 +53,7 @@ def test_ensure_role_creates_when_missing():
     assert iam.assume_role_policy["Statement"][0]["Principal"]["Service"] == "sagemaker.amazonaws.com"
     s3 = next(s for s in iam.policy_document["Statement"]
               if s["Action"] == "s3:GetObject")
-    s3_resources = s3["Resource"] if isinstance(s3["Resource"], list) else [s3["Resource"]]
-    assert deploy.MODEL_S3_ARN in s3_resources
+    assert s3["Resource"] == deploy.MODEL_S3_ARN
 
 
 def test_ecr_token_scoped_to_account_and_pulls_to_repo():
@@ -69,16 +68,6 @@ def test_ecr_token_scoped_to_account_and_pulls_to_repo():
     assert pulls["Resource"] == \
         "arn:aws:ecr:us-east-1:763104351884:repository/pytorch-inference"
 
-
-def test_sourcedir_tarball_is_readable():
-    iam = FakeIam()
-    deploy.ensure_role(iam)
-    get_objects = [s for s in iam.policy_document["Statement"]
-                   if s["Action"] == "s3:GetObject"]
-    resources = [r for s in get_objects for r in
-                 (s["Resource"] if isinstance(s["Resource"], list) else [s["Resource"]])]
-    assert deploy.MODEL_S3_ARN in resources
-    assert deploy.SOURCE_S3_ARN in resources
 
 
 def test_ensure_role_idempotent():
