@@ -1,0 +1,17 @@
+FROM python:3.12-slim
+
+ENV PYTHONPATH=/app/src \
+    PYTHONUNBUFFERED=1
+
+# UI-only image: streamlit + boto3 + dotenv (package __init__ imports dotenv); no torch.
+RUN pip install --no-cache-dir "streamlit>=1.40" "boto3>=1.37" "python-dotenv>=1,<2"
+
+WORKDIR /app
+COPY src/summarizer/__init__.py src/summarizer/__init__.py
+COPY src/summarizer/serving/__init__.py src/summarizer/serving/__init__.py
+COPY src/summarizer/serving/deploy.py src/summarizer/serving/deploy.py
+COPY src/summarizer/ui/__init__.py src/summarizer/ui/__init__.py
+COPY src/summarizer/ui/streamlit_app.py src/summarizer/ui/streamlit_app.py
+
+EXPOSE 8501
+CMD ["streamlit", "run", "src/summarizer/ui/streamlit_app.py", "--server.port", "8501", "--server.address", "0.0.0.0"]

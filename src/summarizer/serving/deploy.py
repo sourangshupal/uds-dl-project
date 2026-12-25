@@ -32,6 +32,12 @@ UI_SERVICE_NAME = "uds-summarizer-ui"
 UI_ECR_REPO = "uds-summarizer-ui"
 UI_INSTANCE_ROLE_NAME = "uds-summarizer-ui-instance"
 UI_ACCESS_ROLE_NAME = "uds-summarizer-ui-access"
+UI_INSTANCE_ROLE_ARN = f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_INSTANCE_ROLE_NAME}"
+UI_ACCESS_ROLE_ARN = f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_ACCESS_ROLE_NAME}"
+ENDPOINT_ARN = f"arn:aws:sagemaker:{REGION}:{ACCOUNT_ID}:endpoint/{ENDPOINT_NAME}"
+UI_IMAGE_URI = f"{ACCOUNT_ID}.dkr.ecr.{REGION}.amazonaws.com/{UI_ECR_REPO}:latest"
+UI_INSTANCE_POLICY_NAME = "uds-summarizer-ui-instance"
+UI_ACCESS_POLICY_NAME = "uds-summarizer-ui-access"
 
 SAGEMAKER_SOURCE_S3_URI = (
     "s3://sagemaker-us-east-1-685057748560/uds-summarizer/serving/sourcedir.tar.gz"
@@ -127,17 +133,153 @@ def ensure_role(iam) -> str:
     return ROLE_ARN
 
 
-def delete_role(iam) -> None:
+def delete_role(iam, role_name: str = ROLE_NAME, policy_name: str = "uds-summarizer-endpoint") -> None:
     try:
-        iam.delete_role_policy(RoleName=ROLE_NAME, PolicyName="uds-summarizer-endpoint")
+        iam.delete_role_policy(RoleName=role_name, PolicyName=policy_name)
     except ClientError as e:
         if not _is_code(e, "NoSuchEntity"):
             raise
     try:
-        iam.delete_role(RoleName=ROLE_NAME)
+        iam.delete_role(RoleName=role_name)
     except ClientError as e:
         if not _is_code(e, "NoSuchEntity"):
             raise
+
+
+def _role_exists(iam, role_name: str = ROLE_NAME) -> bool:
+    try:
+        iam.get_role(RoleName=role_name)
+        return True
+    except ClientError as e:
+        if _is_code(e, "NoSuchEntity"):
+            return False
+        raise
+
+
+def ensure_ui_instance_role(iam) -> str:
+    policy = {
+        "Version": "2012-10-17",
+        "Statement": [{
+            "Effect": "Allow",
+            "Action": ["sagemaker:InvokeEndpoint", "sagemaker:DescribeEndpoint"],
+            "Resource": ENDPOINT_ARN,
+        }],
+    }
+    return _ensure_trusted_role(iam, UI_INSTANCE_ROLE_NAME, "tasks.apprunner.amazonaws.com",
+                                policy, UI_INSTANCE_POLICY_NAME)
+
+
+def ensure_ui_access_role(iam) -> str:
+    policy = {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Action": "ecr:GetAuthorizationToken",
+                "Resource": "*",
+            },
+            {
+                "Effect": "Allow",
+                "Action": [
+                    "ecr:BatchCheckLayerAvailability",
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchGetImage",
+                ],
+                "Resource": f"arn:aws:ecr:{REGION}:{ACCOUNT_ID}:repository/{UI_ECR_REPO}",
+            },
+        ],
+    }
+    return _ensure_trusted_role(iam, UI_ACCESS_ROLE_NAME, "build.apprunner.amazonaws.com",
+                                policy, UI_ACCESS_POLICY_NAME)
+
+
+def _ensure_trusted_role(iam, role_name: str, trust_service: str, policy: dict, policy_name: str) -> str:
+    if _role_exists(iam, role_name):
+        return f"arn:aws:iam::{ACCOUNT_ID}:role/{role_name}"
+    trust = {
+        "Version": "2012-10-17",
+        "Statement": [{
+            "Effect": "Allow",
+            "Principal": {"Service": trust_service},
+            "Action": "sts:AssumeRole",
+        }],
+    }
+    try:
+        iam.create_role(RoleName=role_name, AssumeRolePolicyDocument=json.dumps(trust))
+        iam.put_role_policy(RoleName=role_name, PolicyName=policy_name, PolicyDocument=json.dumps(policy))
+    except ClientError as e:
+        if not _is_code(e, "EntityAlreadyExists"):
+            raise
+    return f"arn:aws:iam::{ACCOUNT_ID}:role/{role_name}"
+
+
+def _find_service_arn(apprunner):
+    for service in apprunner.list_services().get("ServiceSummaryList", []):
+        if service.get("ServiceName") == UI_SERVICE_NAME:
+            return service["ServiceArn"]
+    return None
+
+
+def deploy_ui(ecr, apprunner, iam) -> str:
+    instance_role = ensure_ui_instance_role(iam)
+    access_role = ensure_ui_access_role(iam)
+    try:
+        ecr.create_repository(RepositoryName=UI_ECR_REPO)
+        print(f"created ECR repository {UI_ECR_REPO}")
+    except ClientError as e:
+        if not _is_code(e, "RepositoryAlreadyExistsException"):
+            raise
+    registry = f"{ACCOUNT_ID}.dkr.ecr.{REGION}.amazonaws.com"
+    print("Build and push the UI image, then re-run this command:")
+    print(f"  docker build -f docker/Dockerfile.ui -t {UI_IMAGE_URI} .")
+    print(f"  aws ecr get-login-password --region {REGION} | docker login --username AWS --password-stdin {registry}")
+    print(f"  docker push {UI_IMAGE_URI}")
+    arn = _find_service_arn(apprunner)
+    if arn:
+        return apprunner.describe_service(ServiceArn=arn)["Service"]["ServiceUrl"]
+    response = apprunner.create_service(
+        ServiceName=UI_SERVICE_NAME,
+        SourceConfiguration={
+            "AuthenticationConfiguration": {"AccessRoleArn": access_role},
+            "AutoDeploymentsEnabled": False,
+            "ImageRepository": {
+                "ImageIdentifier": UI_IMAGE_URI,
+                "ImageRepositoryType": "ECR",
+                "ImageConfiguration": {
+                    "Port": "8501",
+                    "RuntimeEnvironmentVariables": [
+                        {"Name": "SAGEMAKER_ENDPOINT_NAME", "Value": ENDPOINT_NAME},
+                    ],
+                    "StartCommand": ("streamlit run src/summarizer/ui/streamlit_app.py "
+                                     "--server.port 8501 --server.address 0.0.0.0"),
+                },
+            },
+        },
+        InstanceConfiguration={
+            "Cpu": "0.25 vCPU",
+            "Memory": "0.5 GB",
+            "InstanceRoleArn": instance_role,
+        },
+        HealthCheckConfiguration={
+            "Protocol": "HTTP",
+            "Path": "/",
+            "Interval": 20,
+            "Timeout": 5,
+            "HealthyThreshold": 1,
+            "UnhealthyThreshold": 5,
+        },
+    )
+    arn = response["Service"]["ServiceArn"]
+    deadline = time.monotonic() + 10 * 60
+    while True:
+        service = apprunner.describe_service(ServiceArn=arn)["Service"]
+        if service["Status"] == "RUNNING":
+            return service["ServiceUrl"]
+        if service["Status"] in ("CREATE_FAILED", "DELETE_FAILED"):
+            raise RuntimeError(f"App Runner service entered {service['Status']} state")
+        if time.monotonic() > deadline:
+            raise TimeoutError("App Runner service did not reach RUNNING within 10 minutes")
+        time.sleep(10)
 
 
 def _already_exists(exc: ClientError) -> bool:
@@ -260,12 +402,10 @@ def invoke(runtime, text: str, endpoint: str = ENDPOINT_NAME) -> dict:
 def destroy_all(sagemaker, iam, apprunner=None, ecr=None) -> list[str]:
     deleted: list[str] = []
     if apprunner is not None:
-        try:
-            apprunner.delete_service(ServiceArn=_service_arn(apprunner))
+        service_arn = _find_service_arn(apprunner)
+        if service_arn:
+            apprunner.delete_service(ServiceArn=service_arn)
             deleted.append(UI_SERVICE_NAME)
-        except ClientError as e:
-            if not _is_code(e, "ResourceNotFoundException"):
-                raise
     state = stop(sagemaker)
     if state == "deleted":
         deleted.append(ENDPOINT_NAME)
@@ -281,10 +421,14 @@ def destroy_all(sagemaker, iam, apprunner=None, ecr=None) -> list[str]:
     except ClientError as e:
         if not _is_code(e, "ValidationException"):
             raise
-    iam_role = iam.get_role(RoleName=ROLE_NAME)["Role"]["Arn"] if _role_exists(iam) else None
-    if iam_role:
+    if _role_exists(iam):
         delete_role(iam)
         deleted.append(ROLE_NAME)
+    for role_name, policy_name in ((UI_INSTANCE_ROLE_NAME, UI_INSTANCE_POLICY_NAME),
+                                   (UI_ACCESS_ROLE_NAME, UI_ACCESS_POLICY_NAME)):
+        if _role_exists(iam, role_name):
+            delete_role(iam, role_name, policy_name)
+            deleted.append(role_name)
     if ecr is not None:
         try:
             ecr.delete_repository(RepositoryName=UI_ECR_REPO, Force=True)
@@ -293,20 +437,6 @@ def destroy_all(sagemaker, iam, apprunner=None, ecr=None) -> list[str]:
             if not _is_code(e, "RepositoryNotFoundException"):
                 raise
     return deleted
-
-
-def _role_exists(iam) -> bool:
-    try:
-        iam.get_role(RoleName=ROLE_NAME)
-        return True
-    except ClientError as e:
-        if _is_code(e, "NoSuchEntity"):
-            return False
-        raise
-
-
-def _service_arn(apprunner) -> str:
-    return f"arn:aws:apprunner:us-east-1:{ACCOUNT_ID}:service/{UI_SERVICE_NAME}"
 
 
 def main(argv=None) -> int:
@@ -334,6 +464,8 @@ def main(argv=None) -> int:
             print(e, file=sys.stderr)
             return 2
         print(json.dumps(result, indent=2))
+    elif args.command == "deploy-ui":
+        print(deploy_ui(client("ecr"), client("apprunner"), client("iam")))
     else:
         deleted = destroy_all(client("sagemaker"), client("iam"),
                               apprunner=client("apprunner"), ecr=client("ecr"))
