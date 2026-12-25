@@ -59,6 +59,11 @@ docker push <acct>.dkr.ecr.us-east-1.amazonaws.com/uds-summarizer-ui:latest
 uv run summarizer-endpoint deploy-ui   # create the Express Mode service from the pushed image
 ```
 
+> Image-tag caveat: Fargate caches images by tag, so re-pushing `:latest` may keep
+> running the old bits. After changing the UI, push a new immutable tag
+> (`docker tag ... uds-summarizer-ui:v2-amd64 && docker push ...`) and update the
+> service with `deploy_ui`'s in-place update path (or recreate the service).
+
 `deploy-ui` ensures three IAM roles (task execution role with the managed
 `AmazonECSTaskExecutionRolePolicy`, a task role scoped to `sagemaker:InvokeEndpoint` on
 this endpoint, and an infrastructure role with
