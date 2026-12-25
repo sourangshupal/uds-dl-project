@@ -126,6 +126,17 @@ uv run summarizer-serve
 curl http://localhost:8000/health
 curl -X POST http://localhost:8000/summarize -H 'Content-Type: application/json' -d '{"text":"A news article goes here."}'
 
+# SageMaker real-time inference endpoint (on-demand; see docs/sagemaker.md)
+uv run summarizer-endpoint start    # ~6-8 min; idempotent, recreates on artifact/image change
+uv run summarizer-endpoint status
+uv run summarizer-endpoint invoke --text-file article.txt
+uv run summarizer-endpoint stop     # billing off-switch; deletes only the endpoint
+uv run summarizer-endpoint destroy-all   # delete every resource this stack created
+
+# Streamlit UI on ECS Express Mode (App Runner is closed to new customers;
+# deploy-ui prints the docker build/push commands it needs)
+uv run summarizer-endpoint deploy-ui
+
 # Inspect DVC without training; reproduction can trigger the whole pipeline
 uv run dvc dag
 uv run dvc repro --dry
@@ -165,6 +176,28 @@ guarantee about the current checkout or future runs:
   were not verified because no service tokens were provided in the session.
 - Docker CLI was installed but its daemon was unavailable, so image build/run was
   not verified. No SageMaker job or endpoint was submitted or deployed.
+
+## Deployment status (2026-12-25)
+
+Live AWS stack, all managed by `uv run summarizer-endpoint` (see `docs/sagemaker.md`):
+
+- SageMaker real-time endpoint `uds-summarizer-endpoint` on `ml.g4dn.xlarge`
+  (us-east-1, on-demand ~$0.736/hr only while started). Serves
+  `s3://sagemaker-us-east-1-685057748560/uds-summarizer/serving/model-with-code.tar.gz`
+  (FLAN-T5-base + tokenizer + `code/inference.py` + `code/predictor.py`) on the
+  Hugging Face PyTorch inference DLC (transformers pinned to the local major).
+  Measured: 1,815-token article → 4 chunks, 5.35 s generation. Verified invoke,
+  start/stop, and idempotent recreate (model/Image changes force recreation;
+  async deletion is awaited).
+- Streamlit UI on ECS Express Mode (App Runner is closed to new customer
+  accounts since 2026-04-30; ECS Express is AWS's replacement):
+  `https://ud-58be65615b3d4b53b0c538bd65039b4f.ecs.us-east-1.on.aws` — ECR image
+  `uds-summarizer-ui`, task role scoped to `sagemaker:InvokeEndpoint` on this
+  endpoint only. Fargate/ALB runs ~$10-20/month while active.
+- Full teardown: `uv run summarizer-endpoint destroy-all` (endpoint, config,
+  model, all IAM roles, ECR repo, Express service). S3 training artifacts are
+  preserved; `model-with-code.tar.gz` is safe to delete after teardown.
+- Live Logfire/W&B remain unverified (no tokens configured in this session).
 
 ## Open work and cautions
 
