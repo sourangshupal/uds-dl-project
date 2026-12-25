@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 REGION = "us-east-1"
@@ -45,6 +46,7 @@ SAGEMAKER_SOURCE_S3_URI = (
 )
 SOURCE_BUCKET = "sagemaker-us-east-1-685057748560"
 SOURCE_KEY = "uds-summarizer/serving/sourcedir.tar.gz"
+SOURCE_S3_ARN = f"arn:aws:s3:::{SOURCE_BUCKET}/{SOURCE_KEY}"
 
 
 def _split_s3_uri(uri: str) -> tuple[str, str]:
@@ -69,6 +71,9 @@ def upload_sourcedir(s3) -> None:
 
 
 def client(name: str):
+    if name == "sagemaker-runtime":
+        return boto3.client(name, region_name=REGION,
+                            config=Config(connect_timeout=30, read_timeout=600))
     return boto3.client(name, region_name=REGION)
 
 
@@ -101,7 +106,7 @@ def ensure_role(iam) -> str:
             {
                 "Effect": "Allow",
                 "Action": "s3:GetObject",
-                "Resource": MODEL_S3_ARN,
+                "Resource": [MODEL_S3_ARN, SOURCE_S3_ARN],
             },
             {
                 "Effect": "Allow",
@@ -392,11 +397,12 @@ def status(sagemaker) -> dict:
     except ClientError as e:
         if not _is_code(e, "ValidationException"):
             raise
-    models = sagemaker.list_models().get("Models", [])
-    for model in models:
-        if model.get("ModelName") == MODEL_NAME:
-            info["model_s3_uri"] = model.get("PrimaryContainer", {}).get("ModelDataUrl")
-            break
+    try:
+        model = sagemaker.describe_model(ModelName=MODEL_NAME)
+        info["model_s3_uri"] = model.get("PrimaryContainer", {}).get("ModelDataUrl")
+    except ClientError as e:
+        if not _is_code(e, "ValidationException"):
+            raise
     return info
 
 

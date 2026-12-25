@@ -43,3 +43,8 @@ def test_invoke_rejects_oversized_text():
     runtime = FakeRuntime(response={})
     with pytest.raises(ValueError, match="100,000"):
         deploy.invoke(runtime, "a" * 100_001)
+
+
+def test_runtime_client_uses_long_read_timeout():
+    runtime = deploy.client("sagemaker-runtime")
+    assert runtime.meta.config.read_timeout == 600

@@ -96,9 +96,10 @@ class FakeSageMaker:
         return {"ProductionVariants": [{"InstanceType": deploy.INSTANCE_TYPE,
                                         "ModelName": deploy.MODEL_NAME}]}
 
-    def list_models(self):
-        return {"Models": [{"ModelName": deploy.MODEL_NAME,
-                            "PrimaryContainer": {"ModelDataUrl": deploy.MODEL_S3_URI}}]}
+    def describe_model(self, ModelName):
+        if not self.model_exists:
+            raise self._validation("DescribeModel", "not found")
+        return {"PrimaryContainer": {"ModelDataUrl": deploy.MODEL_S3_URI}}
 
 
 def test_start_creates_full_stack_when_nothing_exists():
@@ -145,7 +146,7 @@ def test_stop_absent_is_noop():
 
 
 def test_status_reports_state_and_model():
-    sm = FakeSageMaker(endpoint_exists=True)
+    sm = FakeSageMaker(endpoint_exists=True, model_exists=True)
     info = deploy.status(sm)
     assert info["endpoint"] == "InService"
     assert info["model_s3_uri"] == deploy.MODEL_S3_URI
@@ -153,7 +154,7 @@ def test_status_reports_state_and_model():
 
 
 def test_status_when_nothing_exists():
-    sm = FakeSageMaker(endpoint_exists=False, config_exists=False)
+    sm = FakeSageMaker(endpoint_exists=False, config_exists=False, model_exists=False)
     info = deploy.status(sm)
     assert info["endpoint"] is None
 
