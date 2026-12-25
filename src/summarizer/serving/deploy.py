@@ -260,7 +260,7 @@ def deploy_ui(ecs, iam, ecr) -> str:
             raise
     registry = f"{ACCOUNT_ID}.dkr.ecr.{REGION}.amazonaws.com"
     print("Build and push the UI image, then re-run this command:")
-    print(f"  docker build -f docker/Dockerfile.ui -t {UI_IMAGE_URI} .")
+    print(f"  docker build --platform linux/amd64 -f docker/Dockerfile.ui -t {UI_IMAGE_URI} .")
     print(f"  aws ecr get-login-password --region {REGION} | docker login --username AWS --password-stdin {registry}")
     print(f"  docker push {UI_IMAGE_URI}")
     if _gateway_exists(ecs):

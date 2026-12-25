@@ -53,7 +53,7 @@ similarly yields a managed HTTPS URL from a single container image):
 
 ```sh
 uv run summarizer-endpoint deploy-ui   # prints the docker build/push commands
-docker build -f docker/Dockerfile.ui -t <acct>.dkr.ecr.us-east-1.amazonaws.com/uds-summarizer-ui:latest .
+docker build --platform linux/amd64 -f docker/Dockerfile.ui -t <acct>.dkr.ecr.us-east-1.amazonaws.com/uds-summarizer-ui:latest .
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <acct>.dkr.ecr.us-east-1.amazonaws.com
 docker push <acct>.dkr.ecr.us-east-1.amazonaws.com/uds-summarizer-ui:latest
 uv run summarizer-endpoint deploy-ui   # create the Express Mode service from the pushed image
