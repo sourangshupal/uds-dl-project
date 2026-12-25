@@ -251,9 +251,9 @@ def deploy_ui(ecr, apprunner, iam) -> str:
                 "ImageRepositoryType": "ECR",
                 "ImageConfiguration": {
                     "Port": "8501",
-                    "RuntimeEnvironmentVariables": [
-                        {"Name": "SAGEMAKER_ENDPOINT_NAME", "Value": ENDPOINT_NAME},
-                    ],
+                    "RuntimeEnvironmentVariables": {
+                        "SAGEMAKER_ENDPOINT_NAME": ENDPOINT_NAME,
+                    },
                     "StartCommand": ("streamlit run src/summarizer/ui/streamlit_app.py "
                                      "--server.port 8501 --server.address 0.0.0.0"),
                 },
@@ -288,7 +288,7 @@ def deploy_ui(ecr, apprunner, iam) -> str:
 
 def _already_exists(exc: ClientError) -> bool:
     return exc.response.get("Error", {}).get("Code") == "ValidationException" and \
-        "already exists" in exc.response.get("Error", {}).get("Message", "").lower()
+        "already exist" in exc.response.get("Error", {}).get("Message", "").lower()
 
 
 def start(sagemaker, iam, s3=None, wait: bool = True) -> str:

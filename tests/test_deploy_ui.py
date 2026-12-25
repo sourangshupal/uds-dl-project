@@ -100,7 +100,7 @@ def test_deploy_ui_creates_repo_and_service():
     svc = apprunner.created_service
     assert svc["ServiceName"] == "uds-summarizer-ui"
     image_cfg = svc["SourceConfiguration"]["ImageRepository"]["ImageConfiguration"]
-    env = {e["Name"]: e["Value"] for e in image_cfg["RuntimeEnvironmentVariables"]}
+    env = image_cfg["RuntimeEnvironmentVariables"]
     assert env["SAGEMAKER_ENDPOINT_NAME"] == deploy.ENDPOINT_NAME
     assert svc["InstanceConfiguration"]["InstanceRoleArn"].endswith("uds-summarizer-ui-instance")
     assert url.startswith("https://")
