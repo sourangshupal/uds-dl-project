@@ -287,21 +287,16 @@ def _already_exists(exc: ClientError) -> bool:
 
 def start(sagemaker, iam, wait: bool = True) -> str:
     ensure_role(iam)
-    try:
-        existing = sagemaker.describe_endpoint(EndpointName=ENDPOINT_NAME)
-        if existing["EndpointStatus"] not in ("Failed", "DeleteFailed"):
-            return "exists"
-        sagemaker.delete_endpoint(EndpointName=ENDPOINT_NAME)
-    except ClientError as e:
-        if not _is_code(e, "ValidationException"):
-            raise
+    model_changed = False
     try:
         model = sagemaker.describe_model(ModelName=MODEL_NAME)
         if model.get("PrimaryContainer", {}).get("ModelDataUrl") != MODEL_S3_URI:
             sagemaker.delete_model(ModelName=MODEL_NAME)
+            model_changed = True
     except ClientError as e:
         if not _is_code(e, "ValidationException"):
             raise
+        model_changed = True
     try:
         sagemaker.create_model(
             ModelName=MODEL_NAME,
@@ -316,6 +311,25 @@ def start(sagemaker, iam, wait: bool = True) -> str:
     except ClientError as e:
         if not _already_exists(e):
             raise
+    endpoint_exists = False
+    healthy = False
+    try:
+        existing = sagemaker.describe_endpoint(EndpointName=ENDPOINT_NAME)
+        endpoint_exists = True
+        healthy = existing["EndpointStatus"] not in ("Failed", "DeleteFailed")
+    except ClientError as e:
+        if not _is_code(e, "ValidationException"):
+            raise
+    if endpoint_exists and healthy and not model_changed:
+        return "exists"
+    if endpoint_exists:
+        sagemaker.delete_endpoint(EndpointName=ENDPOINT_NAME)
+    if model_changed:
+        try:
+            sagemaker.delete_endpoint_config(EndpointConfigName=ENDPOINT_CONFIG_NAME)
+        except ClientError as e:
+            if not _is_code(e, "ValidationException"):
+                raise
     try:
         sagemaker.create_endpoint_config(
             EndpointConfigName=ENDPOINT_CONFIG_NAME,

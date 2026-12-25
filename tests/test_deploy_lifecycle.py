@@ -111,13 +111,25 @@ def test_start_creates_full_stack_when_nothing_exists():
     assert sm.created_endpoint["EndpointConfigName"] == deploy.ENDPOINT_CONFIG_NAME
 
 
-def test_start_recreates_model_when_uri_changed():
-    sm = FakeSageMaker(model_exists=True)
+def test_start_recreates_stack_when_model_uri_changed():
+    sm = FakeSageMaker(endpoint_exists=True, model_exists=True)
     sm.model_uri = "s3://old-artifact/model.tar.gz"
     iam = FakeIam()
     assert deploy.start(sm, iam, wait=False) == "creating"
     assert sm.deleted_model
+    assert sm.deleted_endpoint
+    assert sm.deleted_config
     assert sm.created_model["PrimaryContainer"]["ModelDataUrl"] == deploy.MODEL_S3_URI
+    assert sm.created_endpoint is not None
+
+
+def test_start_recreates_model_when_missing_but_endpoint_healthy():
+    sm = FakeSageMaker(endpoint_exists=True, model_exists=False)
+    iam = FakeIam()
+    assert deploy.start(sm, iam, wait=False) == "creating"
+    assert sm.created_model is not None
+    assert sm.deleted_endpoint
+    assert sm.created_endpoint is not None
 
 
 def test_start_wait_returns_in_service():
