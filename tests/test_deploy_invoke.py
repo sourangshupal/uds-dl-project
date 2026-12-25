@@ -1,0 +1,45 @@
+import io
+import json
+
+import pytest
+from botocore.exceptions import ClientError
+
+from summarizer.serving import deploy
+
+
+class FakeRuntime:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.captured_endpoint = None
+        self.captured_body = None
+
+    def invoke_endpoint(self, EndpointName, ContentType, Body):
+        self.captured_endpoint = EndpointName
+        self.captured_body = Body
+        if self.error is not None:
+            raise self.error
+        return {"Body": io.BytesIO(json.dumps(self.response).encode())}
+
+
+def test_invoke_returns_parsed_summary():
+    runtime = FakeRuntime(response={"summary": "s", "input_tokens": 5,
+                                    "chunk_count": 1, "generation_seconds": 1.0})
+    assert deploy.invoke(runtime, "hello")["summary"] == "s"
+    assert runtime.captured_endpoint == deploy.ENDPOINT_NAME
+    assert json.loads(runtime.captured_body)["text"] == "hello"
+
+
+def test_invoke_maps_missing_endpoint_to_stopped_error():
+    runtime = FakeRuntime(error=ClientError(
+        {"Error": {"Code": "ValidationException",
+                   "Message": "Could not find endpoint udssummarizer"}},
+        "InvokeEndpoint"))
+    with pytest.raises(deploy.EndpointStoppedError):
+        deploy.invoke(runtime, "hello")
+
+
+def test_invoke_rejects_oversized_text():
+    runtime = FakeRuntime(response={})
+    with pytest.raises(ValueError, match="100,000"):
+        deploy.invoke(runtime, "a" * 100_001)

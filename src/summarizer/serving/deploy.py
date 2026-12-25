@@ -232,11 +232,40 @@ def status(sagemaker) -> dict:
     return info
 
 
+class EndpointStoppedError(RuntimeError):
+    """The SageMaker endpoint does not exist or is not in service."""
+
+
+_STOPPED_CODES = ("ValidationException", "EndpointNotFoundException", "ResourceNotFound")
+
+
+def invoke(runtime, text: str, endpoint: str = ENDPOINT_NAME) -> dict:
+    if len(text) > 100_000:
+        raise ValueError(f"Text exceeds the maximum of {100_000:,} characters")
+    try:
+        response = runtime.invoke_endpoint(
+            EndpointName=endpoint,
+            ContentType="application/json",
+            Body=json.dumps({"text": text}),
+        )
+    except ClientError as e:
+        if e.response.get("Error", {}).get("Code") in _STOPPED_CODES:
+            raise EndpointStoppedError(
+                f"Endpoint '{endpoint}' is not in service. Run: uv run summarizer-endpoint start"
+            ) from e
+        raise
+    return json.loads(response["Body"].read())
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="summarizer-endpoint")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("start", "stop", "status", "invoke", "destroy-all", "deploy-ui"):
+    for name in ("start", "stop", "status", "destroy-all", "deploy-ui"):
         sub.add_parser(name)
+    invoke_parser = sub.add_parser("invoke")
+    group = invoke_parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--text")
+    group.add_argument("--text-file")
     args = parser.parse_args(argv)
     if args.command == "start":
         print(start(client("sagemaker"), client("iam")))
@@ -245,6 +274,14 @@ def main(argv=None) -> int:
     elif args.command == "status":
         for key, value in status(client("sagemaker")).items():
             print(f"{key}: {value}")
+    elif args.command == "invoke":
+        text = args.text if args.text is not None else Path(args.text_file).read_text()
+        try:
+            result = invoke(client("sagemaker-runtime"), text)
+        except EndpointStoppedError as e:
+            print(e, file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2))
     else:
         print(f"'{args.command}' is not implemented yet")
     return 0
