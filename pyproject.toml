@@ -34,6 +34,7 @@ summarizer-evaluate = "summarizer.training.metrics:main"
 summarizer-quality = "summarizer.training.quality:main"
 summarizer-serve = "summarizer.inference.api:main"
 summarizer-sagemaker = "summarizer.cloud.submit_job:main"
+summarizer-endpoint = "summarizer.serving.deploy:main"
 
 [build-system]
 requires = ["hatchling"]
