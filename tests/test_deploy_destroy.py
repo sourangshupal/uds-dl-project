@@ -17,6 +17,10 @@ class FakeIam:
         if not self.exists:
             raise ClientError({"Error": {"Code": "NoSuchEntity", "Message": "nope"}}, "DeleteRolePolicy")
 
+    def detach_role_policy(self, RoleName, PolicyArn):
+        if not self.exists:
+            raise ClientError({"Error": {"Code": "NoSuchEntity", "Message": "nope"}}, "DetachRolePolicy")
+
     def delete_role(self, RoleName):
         if not self.exists:
             raise ClientError({"Error": {"Code": "NoSuchEntity", "Message": "nope"}}, "DeleteRole")

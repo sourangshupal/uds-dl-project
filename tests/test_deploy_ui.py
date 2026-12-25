@@ -1,39 +1,49 @@
-import json
-
 import pytest
 from botocore.exceptions import ClientError
 
 from summarizer.serving import deploy
 
 
-class FakeCloudFormation:
-    def __init__(self, exists=False, in_progress_first=False):
-        self.exists = exists
-        self.created = None
-        self.deleted = False
-        self._in_progress_pending = in_progress_first
+SERVICE_ARN = f"arn:aws:ecs:us-east-1:{deploy.ACCOUNT_ID}:service/uds-summarizer-ui"
+ENDPOINT = "https://ng-abc123.ecs.us-east-1.on.aws"
 
-    def _missing(self):
-        return ClientError({"Error": {"Code": "ValidationError",
-                                      "Message": f"Stack with id {deploy.UI_STACK_NAME} does not exist"}},
-                           "DescribeStacks")
 
-    def describe_stacks(self, StackName):
-        if not self.exists:
-            raise self._missing()
-        return {"Stacks": [{"StackStatus": "CREATE_COMPLETE",
-                            "Outputs": [{"OutputKey": "Endpoint",
-                                         "OutputValue": "https://ng-abc123.ecs.us-east-1.on.aws"}]}]}
+class FakeIam:
+    def __init__(self, existing=()):
+        self.existing = set(existing)
+        self.created = []
+        self.inline_policies = {}
+        self.managed = {}
+        self.deleted = []
 
-    def create_stack(self, **kwargs):
-        self.created = kwargs
-        self.exists = True
+    def get_role(self, RoleName):
+        if RoleName not in self.existing:
+            raise ClientError({"Error": {"Code": "NoSuchEntity", "Message": "nope"}}, "GetRole")
+        return {"Role": {"Arn": f"arn:aws:iam::{deploy.ACCOUNT_ID}:role/{RoleName}"}}
 
-    def delete_stack(self, StackName):
-        if not self.exists:
-            raise self._missing()
-        self.deleted = True
-        self.exists = False
+    def create_role(self, RoleName, AssumeRolePolicyDocument):
+        self.created.append(RoleName)
+        self.existing.add(RoleName)
+
+    def put_role_policy(self, RoleName, PolicyName, PolicyDocument):
+        import json
+        self.inline_policies[RoleName] = json.loads(PolicyDocument)
+
+    def attach_role_policy(self, RoleName, PolicyArn):
+        self.managed.setdefault(RoleName, []).append(PolicyArn)
+
+    def delete_role_policy(self, RoleName, PolicyName):
+        if RoleName not in self.existing:
+            raise ClientError({"Error": {"Code": "NoSuchEntity", "Message": "nope"}}, "DeleteRolePolicy")
+
+    def detach_role_policy(self, RoleName, PolicyArn):
+        pass
+
+    def delete_role(self, RoleName):
+        if RoleName not in self.existing:
+            raise ClientError({"Error": {"Code": "NoSuchEntity", "Message": "nope"}}, "DeleteRole")
+        self.deleted.append(RoleName)
+        self.existing.discard(RoleName)
 
 
 class FakeEcr:
@@ -57,80 +67,84 @@ class FakeEcr:
         self.exists = False
 
 
-class FakeIam:
-    def __init__(self, exists=True):
+class FakeEcsExpress:
+    def __init__(self, exists=False, active=True):
         self.exists = exists
-        self.deleted = []
+        self.active = active
+        self.created = None
+        self.deleted = False
+        self.describe_calls = 0
 
-    def get_role(self, RoleName):
+    def list_gateways(self, names=None, status=None, maxResults=None, nextToken=None):
+        gateways = []
+        if self.exists:
+            gateways.append({"gatewayArn": SERVICE_ARN, "name": deploy.UI_SERVICE_NAME,
+                             "status": "ACTIVE" if self.active else "CREATING"})
+        return {"gateways": gateways}
+
+    def describe_express_gateway_service(self, serviceArn, include=None):
+        self.describe_calls += 1
         if not self.exists:
-            raise ClientError({"Error": {"Code": "NoSuchEntity", "Message": "nope"}}, "GetRole")
-        return {"Role": {"Arn": f"arn:aws:iam::{deploy.ACCOUNT_ID}:role/{RoleName}"}}
+            raise ClientError({"Error": {"Code": "ResourceNotFoundException", "Message": "nope"}},
+                              "DescribeExpressGatewayService")
+        status = {"statusCode": "ACTIVE" if self.active else "INACTIVE",
+                  "statusReason": "" if self.active else "creating"}
+        configs = [{"ingressPaths": [{"accessType": "public", "endpoint": ENDPOINT}]}] if self.active else []
+        return {"service": {"serviceArn": serviceArn, "serviceName": deploy.UI_SERVICE_NAME,
+                            "status": status, "activeConfigurations": configs}}
 
-    def delete_role_policy(self, RoleName, PolicyName):
-        if not self.exists:
-            raise ClientError({"Error": {"Code": "NoSuchEntity", "Message": "nope"}}, "DeleteRolePolicy")
+    def create_express_gateway_service(self, **kwargs):
+        self.created = kwargs
+        self.exists = True
+        return {"service": {"serviceArn": SERVICE_ARN, "serviceName": deploy.UI_SERVICE_NAME}}
 
-    def delete_role(self, RoleName):
-        if not self.exists:
-            raise ClientError({"Error": {"Code": "NoSuchEntity", "Message": "nope"}}, "DeleteRole")
-        self.deleted.append(RoleName)
+    def delete_express_gateway_service(self, serviceArn):
+        self.deleted = True
+        self.exists = False
+        return {"service": {"serviceArn": serviceArn}}
 
 
-def test_deploy_ui_creates_repo_and_stack():
-    cf, ecr = FakeCloudFormation(exists=False), FakeEcr(exists=True)
-    url = deploy.deploy_ui(cf, ecr)
-    assert cf.created["StackName"] == deploy.UI_STACK_NAME
-    assert "CAPABILITY_NAMED_IAM" in cf.created["Capabilities"]
-    template = json.loads(cf.created["TemplateBody"])
-    service = template["Resources"]["ExpressService"]
-    props = service["Properties"]
-    assert service["Type"] == "AWS::ECS::ExpressGatewayService"
-    container = props["PrimaryContainer"]
-    assert container["Image"] == deploy.UI_IMAGE_URI
-    assert container["ContainerPort"] == 8501
-    env = {e["Name"]: e["Value"] for e in container["Environment"]}
+def test_deploy_ui_creates_service_and_returns_endpoint():
+    ecs, iam, ecr = FakeEcsExpress(), FakeIam(), FakeEcr(exists=True)
+    url = deploy.deploy_ui(ecs, iam, ecr)
+    assert ecs.created["serviceName"] == deploy.UI_SERVICE_NAME
+    container = ecs.created["primaryContainer"]
+    assert container["image"] == deploy.UI_IMAGE_URI
+    assert container["containerPort"] == 8501
+    env = {e["name"]: e["value"] for e in container["environment"]}
     assert env["SAGEMAKER_ENDPOINT_NAME"] == deploy.ENDPOINT_NAME
-    # task role lets the container invoke exactly our endpoint
-    task_role = template["Resources"]["TaskRole"]
-    stmt = task_role["Properties"]["Policies"][0]["PolicyDocument"]["Statement"][0]
+    assert url == ENDPOINT
+    # roles ensured with the right managed policies
+    assert "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy" in \
+        iam.managed["uds-summarizer-ui-execution"]
+    assert "arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices" in \
+        iam.managed["uds-summarizer-ui-infrastructure"]
+
+
+def test_deploy_ui_idempotent_when_active():
+    ecs = FakeEcsExpress(exists=True, active=True)
+    url = deploy.deploy_ui(ecs, FakeIam(existing=("uds-summarizer-ui-execution",)), FakeEcr(exists=True))
+    assert ecs.created is None
+    assert url == ENDPOINT
+
+
+def test_task_role_policy_scoped_to_invoke():
+    iam = FakeIam()
+    deploy.ensure_ui_task_role(iam)
+    stmt = iam.inline_policies["uds-summarizer-ui-task"]["Statement"][0]
     assert stmt["Resource"] == deploy.ENDPOINT_ARN
     assert "sagemaker:InvokeEndpoint" in stmt["Action"]
-    assert url.startswith("https://")
-
-
-def test_deploy_ui_idempotent_when_stack_exists():
-    cf = FakeCloudFormation(exists=True)
-    url = deploy.deploy_ui(cf, FakeEcr(exists=True))
-    assert cf.created is None
-    assert url.startswith("https://")
-
-
-def test_deploy_ui_waits_for_in_progress_stack():
-    cf = FakeCloudFormation(exists=True, in_progress_first=True)
-    url = deploy.deploy_ui(cf, FakeEcr(exists=True))
-    assert cf.created is None
-    assert not cf.deleted
-    assert url.startswith("https://")
-
-
-def test_task_execution_role_uses_managed_policy():
-    template = deploy._ui_template()
-    exec_role = template["Resources"]["TaskExecutionRole"]
-    assert "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy" in \
-        exec_role["Properties"]["ManagedPolicyArns"]
-    infra_role = template["Resources"]["InfrastructureRole"]
-    assert "arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices" in \
-        infra_role["Properties"]["ManagedPolicyArns"]
 
 
 def test_destroy_all_now_includes_ui():
     sm = _FakeSageMaker(endpoint_exists=True)
-    iam = FakeIam(exists=True)
-    cf, ecr = FakeCloudFormation(exists=True), FakeEcr(exists=True)
-    deleted = deploy.destroy_all(sm, iam, cloudformation=cf, ecr=ecr)
-    assert cf.deleted
+    iam = FakeIam(existing=(deploy.ROLE_NAME, "uds-summarizer-ui-execution",
+                            "uds-summarizer-ui-task", "uds-summarizer-ui-infrastructure"))
+    ecs, ecr = FakeEcsExpress(exists=True), FakeEcr(exists=True)
+    deleted = deploy.destroy_all(sm, iam, ecs=ecs, ecr=ecr)
+    assert ecs.deleted
     assert ecr.deleted_repo
+    assert "uds-summarizer-ui-execution" in iam.deleted
     assert any("uds-summarizer-ui" in d for d in deleted)
 
 

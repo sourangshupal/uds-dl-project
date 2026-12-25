@@ -35,7 +35,9 @@ DLC_REPO_ARN = (
 )
 
 UI_SERVICE_NAME = "uds-summarizer-ui"
-UI_STACK_NAME = "uds-summarizer-ui"
+UI_EXECUTION_ROLE_NAME = "uds-summarizer-ui-execution"
+UI_TASK_ROLE_NAME = "uds-summarizer-ui-task"
+UI_INFRA_ROLE_NAME = "uds-summarizer-ui-infrastructure"
 UI_ECR_REPO = "uds-summarizer-ui"
 UI_INSTANCE_ROLE_NAME = "uds-summarizer-ui-instance"
 UI_ACCESS_ROLE_NAME = "uds-summarizer-ui-access"
@@ -116,12 +118,20 @@ def ensure_role(iam) -> str:
     return ROLE_ARN
 
 
-def delete_role(iam, role_name: str = ROLE_NAME, policy_name: str = "uds-summarizer-endpoint") -> None:
-    try:
-        iam.delete_role_policy(RoleName=role_name, PolicyName=policy_name)
-    except ClientError as e:
-        if not _is_code(e, "NoSuchEntity"):
-            raise
+def delete_role(iam, role_name: str = ROLE_NAME, policy_name: str | None = "uds-summarizer-endpoint",
+                managed_arns: tuple = ()) -> None:
+    if policy_name:
+        try:
+            iam.delete_role_policy(RoleName=role_name, PolicyName=policy_name)
+        except ClientError as e:
+            if not _is_code(e, "NoSuchEntity"):
+                raise
+    for arn in managed_arns:
+        try:
+            iam.detach_role_policy(RoleName=role_name, PolicyArn=arn)
+        except ClientError as e:
+            if not _is_code(e, "NoSuchEntity"):
+                raise
     try:
         iam.delete_role(RoleName=role_name)
     except ClientError as e:
@@ -150,87 +160,93 @@ def _ecs_tasks_trust() -> dict:
     }
 
 
-def _ui_template() -> dict:
-    return {
-        "AWSTemplateFormatVersion": "2010-09-09",
-        "Resources": {
-            "TaskExecutionRole": {
-                "Type": "AWS::IAM::Role",
-                "Properties": {
-                    "RoleName": "uds-summarizer-ui-execution",
-                    "AssumeRolePolicyDocument": _ecs_tasks_trust(),
-                    "ManagedPolicyArns": [
-                        "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
-                    ],
-                },
-            },
-            "TaskRole": {
-                "Type": "AWS::IAM::Role",
-                "Properties": {
-                    "RoleName": "uds-summarizer-ui-task",
-                    "AssumeRolePolicyDocument": _ecs_tasks_trust(),
-                    "Policies": [{
-                        "PolicyName": "uds-summarizer-ui-task",
-                        "PolicyDocument": {
-                            "Version": "2012-10-17",
-                            "Statement": [{
-                                "Effect": "Allow",
-                                "Action": ["sagemaker:InvokeEndpoint", "sagemaker:DescribeEndpoint"],
-                                "Resource": ENDPOINT_ARN,
-                            }],
-                        },
-                    }],
-                },
-            },
-            "InfrastructureRole": {
-                "Type": "AWS::IAM::Role",
-                "Properties": {
-                    "RoleName": "uds-summarizer-ui-infrastructure",
-                    "AssumeRolePolicyDocument": {
-                        "Version": "2012-10-17",
-                        "Statement": [{
-                            "Effect": "Allow",
-                            "Principal": {"Service": "ecs.amazonaws.com"},
-                            "Action": "sts:AssumeRole",
-                        }],
-                    },
-                    "ManagedPolicyArns": [
-                        "arn:aws:iam::aws:policy/service-role/"
-                        "AmazonECSInfrastructureRoleforExpressGatewayServices"
-                    ],
-                },
-            },
-            "ExpressService": {
-                "Type": "AWS::ECS::ExpressGatewayService",
-                "Properties": {
-                    "ServiceName": UI_SERVICE_NAME,
-                    "PrimaryContainer": {
-                        "Image": UI_IMAGE_URI,
-                        "ContainerPort": 8501,
-                        "Environment": [
-                            {"Name": "SAGEMAKER_ENDPOINT_NAME", "Value": ENDPOINT_NAME},
-                        ],
-                    },
-                    "ExecutionRoleArn": {"Fn::GetAtt": ["TaskExecutionRole", "Arn"]},
-                    "TaskRoleArn": {"Fn::GetAtt": ["TaskRole", "Arn"]},
-                    "InfrastructureRoleArn": {"Fn::GetAtt": ["InfrastructureRole", "Arn"]},
-                },
-            },
-        },
-        "Outputs": {
-            "Endpoint": {"Value": {"Fn::GetAtt": ["ExpressService", "Endpoint"]}},
-        },
+MANAGED_EXEC_ARN = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+MANAGED_INFRA_ARN = (
+    "arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices"
+)
+
+
+def ensure_ui_execution_role(iam) -> str:
+    if not _role_exists(iam, UI_EXECUTION_ROLE_NAME):
+        try:
+            iam.create_role(RoleName=UI_EXECUTION_ROLE_NAME,
+                            AssumeRolePolicyDocument=json.dumps(_ecs_tasks_trust()))
+            iam.attach_role_policy(RoleName=UI_EXECUTION_ROLE_NAME, PolicyArn=MANAGED_EXEC_ARN)
+        except ClientError as e:
+            if not _is_code(e, "EntityAlreadyExists"):
+                raise
+    return f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_EXECUTION_ROLE_NAME}"
+
+
+def ensure_ui_task_role(iam) -> str:
+    policy = {
+        "Version": "2012-10-17",
+        "Statement": [{
+            "Effect": "Allow",
+            "Action": ["sagemaker:InvokeEndpoint", "sagemaker:DescribeEndpoint"],
+            "Resource": ENDPOINT_ARN,
+        }],
     }
+    if not _role_exists(iam, UI_TASK_ROLE_NAME):
+        try:
+            iam.create_role(RoleName=UI_TASK_ROLE_NAME,
+                            AssumeRolePolicyDocument=json.dumps(_ecs_tasks_trust()))
+            iam.put_role_policy(RoleName=UI_TASK_ROLE_NAME, PolicyName=UI_TASK_ROLE_NAME,
+                                PolicyDocument=json.dumps(policy))
+        except ClientError as e:
+            if not _is_code(e, "EntityAlreadyExists"):
+                raise
+    return f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_TASK_ROLE_NAME}"
 
 
-def _stack_endpoint(stack: dict) -> str:
-    for output in stack.get("Outputs", []):
-        if output.get("OutputKey") == "Endpoint":
-            return output["OutputValue"]
-    raise RuntimeError(f"stack output 'Endpoint' missing: {stack}")
+def ensure_ui_infra_role(iam) -> str:
+    trust = {
+        "Version": "2012-10-17",
+        "Statement": [{
+            "Effect": "Allow",
+            "Principal": {"Service": "ecs.amazonaws.com"},
+            "Action": "sts:AssumeRole",
+        }],
+    }
+    if not _role_exists(iam, UI_INFRA_ROLE_NAME):
+        try:
+            iam.create_role(RoleName=UI_INFRA_ROLE_NAME,
+                            AssumeRolePolicyDocument=json.dumps(trust))
+            iam.attach_role_policy(RoleName=UI_INFRA_ROLE_NAME, PolicyArn=MANAGED_INFRA_ARN)
+        except ClientError as e:
+            if not _is_code(e, "EntityAlreadyExists"):
+                raise
+    return f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_INFRA_ROLE_NAME}"
 
 
-def deploy_ui(cloudformation, ecr) -> str:
+def _find_gateway_arn(ecs) -> str | None:
+    response = ecs.list_gateways(names=[UI_SERVICE_NAME])
+    for gateway in response.get("gateways", []):
+        if gateway.get("name") == UI_SERVICE_NAME:
+            return gateway["gatewayArn"]
+    return None
+
+
+def _gateway_endpoint(ecs, service_arn: str, timeout_seconds: int = 45 * 60) -> str:
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        service = ecs.describe_express_gateway_service(serviceArn=service_arn)["service"]
+        for config in service.get("activeConfigurations") or []:
+            for path in config.get("ingressPaths") or []:
+                if path.get("endpoint"):
+                    return path["endpoint"]
+        status = service.get("status") or {}
+        if status.get("statusCode") == "INACTIVE" and not status.get("statusReason"):
+            raise RuntimeError(f"express gateway service inactive: {status}")
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"express service did not expose an endpoint within {timeout_seconds}s")
+        time.sleep(15)
+
+
+def deploy_ui(ecs, iam, ecr) -> str:
+    execution_role = ensure_ui_execution_role(iam)
+    task_role = ensure_ui_task_role(iam)
+    infrastructure_role = ensure_ui_infra_role(iam)
     try:
         ecr.create_repository(repositoryName=UI_ECR_REPO)
         print(f"created ECR repository {UI_ECR_REPO}")
@@ -242,48 +258,21 @@ def deploy_ui(cloudformation, ecr) -> str:
     print(f"  docker build -f docker/Dockerfile.ui -t {UI_IMAGE_URI} .")
     print(f"  aws ecr get-login-password --region {REGION} | docker login --username AWS --password-stdin {registry}")
     print(f"  docker push {UI_IMAGE_URI}")
-    try:
-        stack = cloudformation.describe_stacks(StackName=UI_STACK_NAME)["Stacks"][0]
-        if stack["StackStatus"] in ("CREATE_COMPLETE", "UPDATE_COMPLETE"):
-            return _stack_endpoint(stack)
-        if stack["StackStatus"] in ("CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS",
-                                    "REVIEW_IN_PROGRESS", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS"):
-            _wait_for_stack(cloudformation)
-            stack = cloudformation.describe_stacks(StackName=UI_STACK_NAME)["Stacks"][0]
-            return _stack_endpoint(stack)
-        cloudformation.delete_stack(StackName=UI_STACK_NAME)
-        _wait_for_stack(cloudformation, gone=True)
-    except ClientError as e:
-        if not _is_code(e, "ValidationError"):
-            raise
-    cloudformation.create_stack(
-        StackName=UI_STACK_NAME,
-        TemplateBody=json.dumps(_ui_template()),
-        Capabilities=["CAPABILITY_NAMED_IAM"],
+    arn = _find_gateway_arn(ecs)
+    if arn:
+        return _gateway_endpoint(ecs, arn)
+    response = ecs.create_express_gateway_service(
+        serviceName=UI_SERVICE_NAME,
+        executionRoleArn=execution_role,
+        taskRoleArn=task_role,
+        infrastructureRoleArn=infrastructure_role,
+        primaryContainer={
+            "image": UI_IMAGE_URI,
+            "containerPort": 8501,
+            "environment": [{"name": "SAGEMAKER_ENDPOINT_NAME", "value": ENDPOINT_NAME}],
+        },
     )
-    _wait_for_stack(cloudformation)
-    stack = cloudformation.describe_stacks(StackName=UI_STACK_NAME)["Stacks"][0]
-    return _stack_endpoint(stack)
-
-
-def _wait_for_stack(cloudformation, gone: bool = False, timeout_seconds: int = 45 * 60) -> None:
-    deadline = time.monotonic() + timeout_seconds
-    while True:
-        try:
-            stack = cloudformation.describe_stacks(StackName=UI_STACK_NAME)["Stacks"][0]
-        except ClientError as e:
-            if gone and _is_code(e, "ValidationError"):
-                return
-            raise
-        if not gone:
-            status = stack["StackStatus"]
-            if status in ("CREATE_COMPLETE", "UPDATE_COMPLETE"):
-                return
-            if status.endswith("_FAILED") or status == "ROLLBACK_COMPLETE":
-                raise RuntimeError(f"CloudFormation stack entered {status} state")
-        if time.monotonic() > deadline:
-            raise TimeoutError(f"stack did not reach desired state within {timeout_seconds}s")
-        time.sleep(10)
+    return _gateway_endpoint(ecs, response["service"]["serviceArn"])
 
 
 def _already_exists(exc: ClientError) -> bool:
@@ -441,16 +430,13 @@ def invoke(runtime, text: str, endpoint: str = ENDPOINT_NAME) -> dict:
     return payload
 
 
-def destroy_all(sagemaker, iam, cloudformation=None, ecr=None) -> list[str]:
+def destroy_all(sagemaker, iam, ecs=None, ecr=None) -> list[str]:
     deleted: list[str] = []
-    if cloudformation is not None:
-        try:
-            cloudformation.describe_stacks(StackName=UI_STACK_NAME)
-            cloudformation.delete_stack(StackName=UI_STACK_NAME)
-            deleted.append(UI_STACK_NAME)
-        except ClientError as e:
-            if not _is_code(e, "ValidationError"):
-                raise
+    if ecs is not None:
+        gateway_arn = _find_gateway_arn(ecs)
+        if gateway_arn:
+            ecs.delete_express_gateway_service(serviceArn=gateway_arn)
+            deleted.append(UI_SERVICE_NAME)
     state = stop(sagemaker)
     if state == "deleted":
         deleted.append(ENDPOINT_NAME)
@@ -469,9 +455,16 @@ def destroy_all(sagemaker, iam, cloudformation=None, ecr=None) -> list[str]:
     if _role_exists(iam):
         delete_role(iam)
         deleted.append(ROLE_NAME)
-    for role_name in (UI_INSTANCE_ROLE_NAME, UI_ACCESS_ROLE_NAME):
+    ui_roles = (
+        (UI_INSTANCE_ROLE_NAME, UI_INSTANCE_ROLE_NAME, ()),
+        (UI_ACCESS_ROLE_NAME, UI_ACCESS_ROLE_NAME, ()),
+        (UI_EXECUTION_ROLE_NAME, None, (MANAGED_EXEC_ARN,)),
+        (UI_TASK_ROLE_NAME, UI_TASK_ROLE_NAME, ()),
+        (UI_INFRA_ROLE_NAME, None, (MANAGED_INFRA_ARN,)),
+    )
+    for role_name, policy_name, managed_arns in ui_roles:
         if _role_exists(iam, role_name):
-            delete_role(iam, role_name, role_name)
+            delete_role(iam, role_name, policy_name, managed_arns)
             deleted.append(role_name)
     if ecr is not None:
         try:
@@ -509,10 +502,10 @@ def main(argv=None) -> int:
             return 2
         print(json.dumps(result, indent=2))
     elif args.command == "deploy-ui":
-        print(deploy_ui(client("cloudformation"), client("ecr")))
+        print(deploy_ui(client("ecs"), client("iam"), client("ecr")))
     else:
         deleted = destroy_all(client("sagemaker"), client("iam"),
-                              cloudformation=client("cloudformation"), ecr=client("ecr"))
+                              ecs=client("ecs"), ecr=client("ecr"))
         for name in deleted:
             print(f"deleted: {name}")
         if not deleted:
