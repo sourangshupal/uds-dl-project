@@ -222,14 +222,29 @@ def ensure_ui_infra_role(iam) -> str:
 UI_SERVICE_ARN = f"arn:aws:ecs:{REGION}:{ACCOUNT_ID}:service/default/{UI_SERVICE_NAME}"
 
 
-def _gateway_exists(ecs) -> bool:
+def _describe_gateway(ecs) -> dict | None:
     try:
-        ecs.describe_express_gateway_service(serviceArn=UI_SERVICE_ARN)
-        return True
+        return ecs.describe_express_gateway_service(serviceArn=UI_SERVICE_ARN)["service"]
     except ClientError as e:
         if _is_code(e, "ResourceNotFoundException"):
-            return False
+            return None
         raise
+
+
+def _gateway_image(service: dict) -> str | None:
+    for config in service.get("activeConfigurations") or []:
+        image = (config.get("primaryContainer") or {}).get("image")
+        if image:
+            return image
+    return None
+
+
+def _primary_container() -> dict:
+    return {
+        "image": UI_IMAGE_URI,
+        "containerPort": 8501,
+        "environment": [{"name": "SAGEMAKER_ENDPOINT_NAME", "value": ENDPOINT_NAME}],
+    }
 
 
 def _gateway_endpoint(ecs, service_arn: str, timeout_seconds: int = 45 * 60) -> str:
@@ -263,18 +278,21 @@ def deploy_ui(ecs, iam, ecr) -> str:
     print(f"  docker build --platform linux/amd64 -f docker/Dockerfile.ui -t {UI_IMAGE_URI} .")
     print(f"  aws ecr get-login-password --region {REGION} | docker login --username AWS --password-stdin {registry}")
     print(f"  docker push {UI_IMAGE_URI}")
-    if _gateway_exists(ecs):
+    existing = _describe_gateway(ecs)
+    if existing is not None and _gateway_image(existing) == UI_IMAGE_URI:
+        return _gateway_endpoint(ecs, UI_SERVICE_ARN)
+    if existing is not None:
+        ecs.update_express_gateway_service(
+            serviceArn=UI_SERVICE_ARN,
+            primaryContainer=_primary_container(),
+        )
         return _gateway_endpoint(ecs, UI_SERVICE_ARN)
     response = ecs.create_express_gateway_service(
         serviceName=UI_SERVICE_NAME,
         executionRoleArn=execution_role,
         taskRoleArn=task_role,
         infrastructureRoleArn=infrastructure_role,
-        primaryContainer={
-            "image": UI_IMAGE_URI,
-            "containerPort": 8501,
-            "environment": [{"name": "SAGEMAKER_ENDPOINT_NAME", "value": ENDPOINT_NAME}],
-        },
+        primaryContainer=_primary_container(),
     )
     return _gateway_endpoint(ecs, response["service"]["serviceArn"])
 
@@ -436,7 +454,7 @@ def invoke(runtime, text: str, endpoint: str = ENDPOINT_NAME) -> dict:
 
 def destroy_all(sagemaker, iam, ecs=None, ecr=None) -> list[str]:
     deleted: list[str] = []
-    if ecs is not None and _gateway_exists(ecs):
+    if ecs is not None and _describe_gateway(ecs) is not None:
         ecs.delete_express_gateway_service(serviceArn=UI_SERVICE_ARN)
         deleted.append(UI_SERVICE_NAME)
     state = stop(sagemaker)

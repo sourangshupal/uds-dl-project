@@ -4,7 +4,7 @@ from botocore.exceptions import ClientError
 from summarizer.serving import deploy
 
 
-SERVICE_ARN = f"arn:aws:ecs:us-east-1:{deploy.ACCOUNT_ID}:service/uds-summarizer-ui"
+SERVICE_ARN = f"arn:aws:ecs:us-east-1:{deploy.ACCOUNT_ID}:service/default/uds-summarizer-ui"
 ENDPOINT = "https://ng-abc123.ecs.us-east-1.on.aws"
 
 
@@ -75,6 +75,15 @@ class FakeEcsExpress:
         self.deleted = False
         self.describe_calls = 0
 
+    def __init__(self, exists=False, active=True):
+        self.exists = exists
+        self.active = active
+        self.created = None
+        self.updated = None
+        self.deleted = False
+        self.describe_calls = 0
+        self.current_image = deploy.UI_IMAGE_URI
+
     def describe_express_gateway_service(self, serviceArn, include=None):
         self.describe_calls += 1
         if not self.exists:
@@ -82,9 +91,14 @@ class FakeEcsExpress:
                               "DescribeExpressGatewayService")
         status = {"statusCode": "ACTIVE" if self.active else "INACTIVE",
                   "statusReason": "" if self.active else "creating"}
-        configs = [{"ingressPaths": [{"accessType": "public", "endpoint": ENDPOINT}]}] if self.active else []
+        configs = [{"ingressPaths": [{"accessType": "public", "endpoint": ENDPOINT}],
+                    "primaryContainer": {"image": self.current_image}}] if self.active else []
         return {"service": {"serviceArn": serviceArn, "serviceName": deploy.UI_SERVICE_NAME,
                             "status": status, "activeConfigurations": configs}}
+
+    def update_express_gateway_service(self, **kwargs):
+        self.updated = kwargs
+        self.current_image = kwargs["primaryContainer"]["image"]
 
     def create_express_gateway_service(self, **kwargs):
         self.created = kwargs
@@ -127,6 +141,16 @@ def test_task_role_policy_scoped_to_invoke():
     stmt = iam.inline_policies["uds-summarizer-ui-task"]["Statement"][0]
     assert stmt["Resource"] == deploy.ENDPOINT_ARN
     assert "sagemaker:InvokeEndpoint" in stmt["Action"]
+
+
+def test_deploy_ui_updates_image_in_place():
+    ecs = FakeEcsExpress(exists=True, active=True)
+    ecs.current_image = "old-image:latest"
+    url = deploy.deploy_ui(ecs, FakeIam(existing=("uds-summarizer-ui-execution",)), FakeEcr(exists=True))
+    assert ecs.updated is not None
+    assert ecs.updated["serviceArn"] == SERVICE_ARN
+    assert ecs.updated["primaryContainer"]["image"] == deploy.UI_IMAGE_URI
+    assert url == ENDPOINT
 
 
 def test_destroy_all_now_includes_ui():
