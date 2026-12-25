@@ -56,6 +56,19 @@ def test_ensure_role_creates_when_missing():
     assert s3["Resource"] == deploy.MODEL_S3_ARN
 
 
+def test_ecr_token_scoped_to_account_and_pulls_to_repo():
+    iam = FakeIam()
+    deploy.ensure_role(iam)
+    token = next(s for s in iam.policy_document["Statement"]
+                 if s["Action"] == "ecr:GetAuthorizationToken")
+    assert token["Resource"] == "*"
+    pulls = next(s for s in iam.policy_document["Statement"]
+                 if "ecr:BatchGetImage" in s["Action"])
+    assert "ecr:GetAuthorizationToken" not in pulls["Action"]
+    assert pulls["Resource"] == \
+        "arn:aws:ecr:us-east-1:763104351884:repository/pytorch-inference"
+
+
 def test_ensure_role_idempotent():
     iam = FakeIam(exists=True)
     assert deploy.ensure_role(iam) == deploy.ROLE_ARN
