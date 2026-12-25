@@ -210,3 +210,11 @@ class _FakeSageMaker:
         if not self.model_exists:
             raise self._validation("DeleteModel")
         self.model_exists = False
+
+
+def test_deploy_ui_honors_image_tag():
+    ecs = FakeEcsExpress()
+    iam = FakeIam()
+    url = deploy.deploy_ui(ecs, iam, FakeEcr(exists=True), image_tag="v2-amd64")
+    assert ecs.created["primaryContainer"]["image"].endswith(":v2-amd64")
+    assert url == ENDPOINT

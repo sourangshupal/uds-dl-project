@@ -18,6 +18,8 @@ def ui_config() -> tuple[str, str]:
 
 
 def invoke_summary(text: str, endpoint: str, region: str) -> dict:
+    if len(text) > MAX_TEXT_CHARS:
+        raise ValueError(f"Text exceeds the maximum of {MAX_TEXT_CHARS:,} characters")
     # region is honored implicitly: deploy.client pins the boto3 client to deploy.REGION
     runtime = deploy.client("sagemaker-runtime")
     return deploy.invoke(runtime, text, endpoint)

@@ -42,7 +42,11 @@ UI_ECR_REPO = "uds-summarizer-ui"
 UI_INSTANCE_ROLE_NAME = "uds-summarizer-ui-instance"
 UI_ACCESS_ROLE_NAME = "uds-summarizer-ui-access"
 ENDPOINT_ARN = f"arn:aws:sagemaker:{REGION}:{ACCOUNT_ID}:endpoint/{ENDPOINT_NAME}"
-UI_IMAGE_URI = f"{ACCOUNT_ID}.dkr.ecr.{REGION}.amazonaws.com/{UI_ECR_REPO}:latest"
+def image_uri(tag: str = "latest") -> str:
+    return f"{ACCOUNT_ID}.dkr.ecr.{REGION}.amazonaws.com/{UI_ECR_REPO}:{tag}"
+
+
+UI_IMAGE_URI = image_uri()
 
 
 def client(name: str):
@@ -239,9 +243,9 @@ def _gateway_image(service: dict) -> str | None:
     return None
 
 
-def _primary_container() -> dict:
+def _primary_container(tag: str = "latest") -> dict:
     return {
-        "image": UI_IMAGE_URI,
+        "image": image_uri(tag),
         "containerPort": 8501,
         "environment": [{"name": "SAGEMAKER_ENDPOINT_NAME", "value": ENDPOINT_NAME}],
     }
@@ -263,7 +267,7 @@ def _gateway_endpoint(ecs, service_arn: str, timeout_seconds: int = 45 * 60) -> 
         time.sleep(15)
 
 
-def deploy_ui(ecs, iam, ecr) -> str:
+def deploy_ui(ecs, iam, ecr, image_tag: str = "latest") -> str:
     execution_role = ensure_ui_execution_role(iam)
     task_role = ensure_ui_task_role(iam)
     infrastructure_role = ensure_ui_infra_role(iam)
@@ -274,17 +278,19 @@ def deploy_ui(ecs, iam, ecr) -> str:
         if not _is_code(e, "RepositoryAlreadyExistsException"):
             raise
     registry = f"{ACCOUNT_ID}.dkr.ecr.{REGION}.amazonaws.com"
-    print("Build and push the UI image, then re-run this command:")
-    print(f"  docker build --platform linux/amd64 -f docker/Dockerfile.ui -t {UI_IMAGE_URI} .")
+    uri = image_uri(image_tag)
+    print("Build and push the UI image (use a fresh immutable tag per build; Fargate caches by tag),")
+    print("then re-run this command with --image-tag:")
+    print(f"  docker build --platform linux/amd64 -f docker/Dockerfile.ui -t {uri} .")
     print(f"  aws ecr get-login-password --region {REGION} | docker login --username AWS --password-stdin {registry}")
-    print(f"  docker push {UI_IMAGE_URI}")
+    print(f"  docker push {uri}")
     existing = _describe_gateway(ecs)
-    if existing is not None and _gateway_image(existing) == UI_IMAGE_URI:
+    if existing is not None and _gateway_image(existing) == uri:
         return _gateway_endpoint(ecs, UI_SERVICE_ARN)
     if existing is not None:
         ecs.update_express_gateway_service(
             serviceArn=UI_SERVICE_ARN,
-            primaryContainer=_primary_container(),
+            primaryContainer=_primary_container(image_tag),
         )
         return _gateway_endpoint(ecs, UI_SERVICE_ARN)
     response = ecs.create_express_gateway_service(
@@ -292,7 +298,7 @@ def deploy_ui(ecs, iam, ecr) -> str:
         executionRoleArn=execution_role,
         taskRoleArn=task_role,
         infrastructureRoleArn=infrastructure_role,
-        primaryContainer=_primary_container(),
+        primaryContainer=_primary_container(image_tag),
     )
     return _gateway_endpoint(ecs, response["service"]["serviceArn"])
 
@@ -534,8 +540,10 @@ def destroy_all(sagemaker, iam, ecs=None, ecr=None) -> list[str]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="summarizer-endpoint")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("start", "stop", "status", "destroy-all", "deploy-ui"):
+    for name in ("start", "stop", "status", "destroy-all"):
         sub.add_parser(name)
+    ui_parser = sub.add_parser("deploy-ui")
+    ui_parser.add_argument("--image-tag", default="latest")
     invoke_parser = sub.add_parser("invoke")
     group = invoke_parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--text")
@@ -555,9 +563,13 @@ def main(argv=None) -> int:
         except EndpointStoppedError as e:
             print(e, file=sys.stderr)
             return 2
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 2
         print(json.dumps(result, indent=2))
     elif args.command == "deploy-ui":
-        print(deploy_ui(client("ecs"), client("iam"), client("ecr")))
+        print(deploy_ui(client("ecs"), client("iam"), client("ecr"),
+                        image_tag=args.image_tag))
     else:
         deleted = destroy_all(client("sagemaker"), client("iam"),
                               ecs=client("ecs"), ecr=client("ecr"))

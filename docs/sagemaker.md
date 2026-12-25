@@ -23,10 +23,17 @@ A job may fail if quota, capacity, role permissions, internet access for the bas
 
 ## Real-time inference endpoint (on-demand)
 
-The serving stack reuses the latest training output (`model.tar.gz`) through AWS's
-prebuilt PyTorch inference DLC — no custom inference image to build. Serving code
-(`src/summarizer/serving/inference.py`) reuses the local chunking `Summarizer` and
-is shipped to the container as a sourcedir tarball uploaded to S3 on each `start`.
+The serving stack serves a combined artifact (`model-with-code.tar.gz`): the trained
+model tar with `code/inference.py` + `code/predictor.py` injected, which the Hugging
+Face PyTorch inference DLC loads via `SAGEMAKER_PROGRAM`. Rebuild it from a training
+output with:
+
+```sh
+scripts/package_serving_artifact.sh   s3://sagemaker-us-east-1-685057748560/uds-summarizer/jobs/<run>/output/<run>/output/model.tar.gz   s3://sagemaker-us-east-1-685057748560/uds-summarizer/serving/model-with-code.tar.gz
+```
+
+Serving code (`src/summarizer/serving/inference.py`) reuses the local chunking
+`Summarizer`; keep the injected copies in sync by repackaging after editing them.
 
 ```sh
 uv run summarizer-endpoint start    # create IAM role + model + config + endpoint (~6-8 min)
@@ -41,8 +48,9 @@ uv run summarizer-endpoint destroy-all   # delete every resource this stack crea
   quota increase for `ml.g4dn.xlarge` endpoint usage in Service Quotas.
 - The endpoint has no public URL; invokes are IAM-authenticated via boto3
   (`sagemaker:InvokeEndpoint`).
-- `destroy-all` removes the App Runner service, endpoint, config, model, IAM roles
-  and the ECR repository. S3 training artifacts are left in place.
+- `destroy-all` removes the UI express service, endpoint, config, model, IAM roles
+  and the ECR repository, waiting for each async deletion in turn. S3 artifacts are
+  left in place.
 
 ## Streamlit UI on ECS Express Mode
 
@@ -60,9 +68,9 @@ uv run summarizer-endpoint deploy-ui   # create the Express Mode service from th
 ```
 
 > Image-tag caveat: Fargate caches images by tag, so re-pushing `:latest` may keep
-> running the old bits. After changing the UI, push a new immutable tag
-> (`docker tag ... uds-summarizer-ui:v2-amd64 && docker push ...`) and update the
-> service with `deploy_ui`'s in-place update path (or recreate the service).
+> running the old bits. After changing the UI, push a new immutable tag and update
+> the service with it:
+> `uv run summarizer-endpoint deploy-ui --image-tag v2-amd64`.
 
 `deploy-ui` ensures three IAM roles (task execution role with the managed
 `AmazonECSTaskExecutionRolePolicy`, a task role scoped to `sagemaker:InvokeEndpoint` on
