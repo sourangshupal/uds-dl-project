@@ -8,6 +8,9 @@ from summarizer.serving import deploy
 
 
 class FakeRuntime:
+    """Mimics the real TorchServe response: output_fn's (body, content_type) tuple
+    arrives as a two-element JSON list whose first element is the JSON string."""
+
     def __init__(self, response=None, error=None):
         self.response = response
         self.error = error
@@ -19,7 +22,8 @@ class FakeRuntime:
         self.captured_body = Body
         if self.error is not None:
             raise self.error
-        return {"Body": io.BytesIO(json.dumps(self.response).encode())}
+        payload = [json.dumps(self.response), "application/json"]
+        return {"Body": io.BytesIO(json.dumps(payload).encode())}
 
 
 def test_invoke_returns_parsed_summary():

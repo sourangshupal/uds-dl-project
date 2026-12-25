@@ -437,7 +437,11 @@ def invoke(runtime, text: str, endpoint: str = ENDPOINT_NAME) -> dict:
                 f"Endpoint '{endpoint}' is not in service. Run: uv run summarizer-endpoint start"
             ) from e
         raise
-    return json.loads(response["Body"].read())
+    payload = json.loads(response["Body"].read())
+    # TorchServe serializes output_fn's (body, content_type) tuple as a JSON pair
+    if isinstance(payload, list) and len(payload) == 2 and isinstance(payload[0], str):
+        return json.loads(payload[0])
+    return payload
 
 
 def destroy_all(sagemaker, iam, cloudformation=None, ecr=None) -> list[str]:
