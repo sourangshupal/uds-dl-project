@@ -1,7 +1,10 @@
 import json
 from pathlib import Path
 
-from summarizer.inference.predictor import Summarizer
+try:
+    from summarizer.inference.predictor import Summarizer
+except ImportError:  # flat sourcedir served inside the SageMaker container
+    from predictor import Summarizer  # type: ignore[no-redef]
 
 MAX_TEXT_CHARS = 100_000
 

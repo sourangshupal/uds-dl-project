@@ -51,3 +51,22 @@ def test_output_fn_serializes_prediction():
                                       "application/json")
     assert ctype == "application/json"
     assert json.loads(body)["summary"] == "s"
+
+
+def test_flat_predictor_import_fallback(monkeypatch):
+    import importlib
+    import sys
+    import types
+
+    # Simulate the flat sourcedir layout inside the SageMaker container:
+    # package import fails, a sibling predictor.py provides Summarizer.
+    monkeypatch.setitem(sys.modules, "summarizer.inference.predictor", None)
+    stub = types.ModuleType("predictor")
+    stub.Summarizer = object
+    monkeypatch.setitem(sys.modules, "predictor", stub)
+    try:
+        reloaded = importlib.reload(inference)
+        assert reloaded.Summarizer is object
+    finally:
+        monkeypatch.undo()
+        importlib.reload(inference)
