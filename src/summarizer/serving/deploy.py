@@ -294,8 +294,10 @@ def _already_exists(exc: ClientError) -> bool:
 def start(sagemaker, iam, s3=None, wait: bool = True) -> str:
     ensure_role(iam)
     try:
-        sagemaker.describe_endpoint(EndpointName=ENDPOINT_NAME)
-        return "exists"
+        existing = sagemaker.describe_endpoint(EndpointName=ENDPOINT_NAME)
+        if existing["EndpointStatus"] not in ("Failed", "DeleteFailed"):
+            return "exists"
+        sagemaker.delete_endpoint(EndpointName=ENDPOINT_NAME)
     except ClientError as e:
         if not _is_code(e, "ValidationException"):
             raise

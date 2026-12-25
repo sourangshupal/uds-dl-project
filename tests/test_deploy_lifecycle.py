@@ -33,9 +33,10 @@ class FakeS3:
 
 
 class FakeSageMaker:
-    def __init__(self, endpoint_exists=False, config_exists=True):
+    def __init__(self, endpoint_exists=False, config_exists=True, status="InService"):
         self.endpoint_exists = endpoint_exists
         self.config_exists = config_exists
+        self.status = status
         self.created_model = None
         self.created_config = None
         self.created_endpoint = None
@@ -49,7 +50,7 @@ class FakeSageMaker:
     def describe_endpoint(self, EndpointName):
         if not self.endpoint_exists:
             raise self._validation("DescribeEndpoint", f"Could not find endpoint {EndpointName}")
-        return {"EndpointName": EndpointName, "EndpointStatus": "InService",
+        return {"EndpointName": EndpointName, "EndpointStatus": self.status,
                 "EndpointConfigName": deploy.ENDPOINT_CONFIG_NAME}
 
     def create_model(self, **kwargs):
@@ -61,6 +62,7 @@ class FakeSageMaker:
     def create_endpoint(self, **kwargs):
         self.created_endpoint = kwargs
         self.endpoint_exists = True
+        self.status = "InService"
 
     def delete_endpoint(self, EndpointName):
         if not self.endpoint_exists:
@@ -143,3 +145,11 @@ def test_status_when_nothing_exists():
     sm = FakeSageMaker(endpoint_exists=False, config_exists=False)
     info = deploy.status(sm)
     assert info["endpoint"] is None
+
+
+def test_start_recreates_failed_endpoint():
+    sm = FakeSageMaker(endpoint_exists=True, status="Failed")
+    iam, s3 = FakeIam(), FakeS3()
+    assert deploy.start(sm, iam, s3, wait=False) == "creating"
+    assert sm.deleted_endpoint
+    assert sm.created_endpoint is not None
