@@ -33,15 +33,12 @@ DLC_IMAGE = (
 )
 
 UI_SERVICE_NAME = "uds-summarizer-ui"
+UI_STACK_NAME = "uds-summarizer-ui"
 UI_ECR_REPO = "uds-summarizer-ui"
 UI_INSTANCE_ROLE_NAME = "uds-summarizer-ui-instance"
 UI_ACCESS_ROLE_NAME = "uds-summarizer-ui-access"
-UI_INSTANCE_ROLE_ARN = f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_INSTANCE_ROLE_NAME}"
-UI_ACCESS_ROLE_ARN = f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_ACCESS_ROLE_NAME}"
 ENDPOINT_ARN = f"arn:aws:sagemaker:{REGION}:{ACCOUNT_ID}:endpoint/{ENDPOINT_NAME}"
 UI_IMAGE_URI = f"{ACCOUNT_ID}.dkr.ecr.{REGION}.amazonaws.com/{UI_ECR_REPO}:latest"
-UI_INSTANCE_POLICY_NAME = "uds-summarizer-ui-instance"
-UI_ACCESS_POLICY_NAME = "uds-summarizer-ui-access"
 
 SAGEMAKER_SOURCE_S3_URI = (
     "s3://sagemaker-us-east-1-685057748560/uds-summarizer/serving/sourcedir.tar.gz"
@@ -164,73 +161,101 @@ def _role_exists(iam, role_name: str = ROLE_NAME) -> bool:
         raise
 
 
-def ensure_ui_instance_role(iam) -> str:
-    policy = {
+def _ecs_tasks_trust() -> dict:
+    return {
         "Version": "2012-10-17",
         "Statement": [{
             "Effect": "Allow",
-            "Action": ["sagemaker:InvokeEndpoint", "sagemaker:DescribeEndpoint"],
-            "Resource": ENDPOINT_ARN,
-        }],
-    }
-    return _ensure_trusted_role(iam, UI_INSTANCE_ROLE_NAME, "tasks.apprunner.amazonaws.com",
-                                policy, UI_INSTANCE_POLICY_NAME)
-
-
-def ensure_ui_access_role(iam) -> str:
-    policy = {
-        "Version": "2012-10-17",
-        "Statement": [
-            {
-                "Effect": "Allow",
-                "Action": "ecr:GetAuthorizationToken",
-                "Resource": "*",
-            },
-            {
-                "Effect": "Allow",
-                "Action": [
-                    "ecr:BatchCheckLayerAvailability",
-                    "ecr:GetDownloadUrlForLayer",
-                    "ecr:BatchGetImage",
-                ],
-                "Resource": f"arn:aws:ecr:{REGION}:{ACCOUNT_ID}:repository/{UI_ECR_REPO}",
-            },
-        ],
-    }
-    return _ensure_trusted_role(iam, UI_ACCESS_ROLE_NAME, "build.apprunner.amazonaws.com",
-                                policy, UI_ACCESS_POLICY_NAME)
-
-
-def _ensure_trusted_role(iam, role_name: str, trust_service: str, policy: dict, policy_name: str) -> str:
-    if _role_exists(iam, role_name):
-        return f"arn:aws:iam::{ACCOUNT_ID}:role/{role_name}"
-    trust = {
-        "Version": "2012-10-17",
-        "Statement": [{
-            "Effect": "Allow",
-            "Principal": {"Service": trust_service},
+            "Principal": {"Service": "ecs-tasks.amazonaws.com"},
             "Action": "sts:AssumeRole",
         }],
     }
-    try:
-        iam.create_role(RoleName=role_name, AssumeRolePolicyDocument=json.dumps(trust))
-        iam.put_role_policy(RoleName=role_name, PolicyName=policy_name, PolicyDocument=json.dumps(policy))
-    except ClientError as e:
-        if not _is_code(e, "EntityAlreadyExists"):
-            raise
-    return f"arn:aws:iam::{ACCOUNT_ID}:role/{role_name}"
 
 
-def _find_service_arn(apprunner):
-    for service in apprunner.list_services().get("ServiceSummaryList", []):
-        if service.get("ServiceName") == UI_SERVICE_NAME:
-            return service["ServiceArn"]
-    return None
+def _ui_template() -> dict:
+    return {
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Resources": {
+            "TaskExecutionRole": {
+                "Type": "AWS::IAM::Role",
+                "Properties": {
+                    "RoleName": "uds-summarizer-ui-execution",
+                    "AssumeRolePolicyDocument": _ecs_tasks_trust(),
+                    "ManagedPolicyArns": [
+                        "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+                    ],
+                },
+            },
+            "TaskRole": {
+                "Type": "AWS::IAM::Role",
+                "Properties": {
+                    "RoleName": "uds-summarizer-ui-task",
+                    "AssumeRolePolicyDocument": _ecs_tasks_trust(),
+                    "Policies": [{
+                        "PolicyName": "uds-summarizer-ui-task",
+                        "PolicyDocument": {
+                            "Version": "2012-10-17",
+                            "Statement": [{
+                                "Effect": "Allow",
+                                "Action": ["sagemaker:InvokeEndpoint", "sagemaker:DescribeEndpoint"],
+                                "Resource": ENDPOINT_ARN,
+                            }],
+                        },
+                    }],
+                },
+            },
+            "InfrastructureRole": {
+                "Type": "AWS::IAM::Role",
+                "Properties": {
+                    "RoleName": "uds-summarizer-ui-infrastructure",
+                    "AssumeRolePolicyDocument": {
+                        "Version": "2012-10-17",
+                        "Statement": [{
+                            "Effect": "Allow",
+                            "Principal": {"Service": "ecs.amazonaws.com"},
+                            "Action": "sts:AssumeRole",
+                        }],
+                    },
+                    "ManagedPolicyArns": [
+                        "arn:aws:iam::aws:policy/service-role/"
+                        "AmazonECSInfrastructureRoleforExpressGatewayServices"
+                    ],
+                },
+            },
+            "ExpressService": {
+                "Type": "AWS::ECS::ExpressGatewayService",
+                "Properties": {
+                    "ServiceName": UI_SERVICE_NAME,
+                    "PrimaryContainer": {
+                        "Image": UI_IMAGE_URI,
+                        "ContainerPort": 8501,
+                        "Environment": [
+                            {"Name": "SAGEMAKER_ENDPOINT_NAME", "Value": ENDPOINT_NAME},
+                        ],
+                    },
+                    "ExecutionRoleArn": {"Fn::GetAtt": ["TaskExecutionRole", "Arn"]},
+                    "TaskRoleArn": {"Fn::GetAtt": ["TaskRole", "Arn"]},
+                    "InfrastructureRoleArn": {"Fn::GetAtt": ["InfrastructureRole", "Arn"]},
+                    "HealthCheckPath": "/",
+                    "Cpu": "256",
+                    "Memory": "512",
+                },
+            },
+        },
+        "Outputs": {
+            "Endpoint": {"Value": {"Fn::GetAtt": ["ExpressService", "Endpoint"]}},
+        },
+    }
 
 
-def deploy_ui(ecr, apprunner, iam) -> str:
-    instance_role = ensure_ui_instance_role(iam)
-    access_role = ensure_ui_access_role(iam)
+def _stack_endpoint(stack: dict) -> str:
+    for output in stack.get("Outputs", []):
+        if output.get("OutputKey") == "Endpoint":
+            return output["OutputValue"]
+    raise RuntimeError(f"stack output 'Endpoint' missing: {stack}")
+
+
+def deploy_ui(cloudformation, ecr) -> str:
     try:
         ecr.create_repository(repositoryName=UI_ECR_REPO)
         print(f"created ECR repository {UI_ECR_REPO}")
@@ -242,51 +267,42 @@ def deploy_ui(ecr, apprunner, iam) -> str:
     print(f"  docker build -f docker/Dockerfile.ui -t {UI_IMAGE_URI} .")
     print(f"  aws ecr get-login-password --region {REGION} | docker login --username AWS --password-stdin {registry}")
     print(f"  docker push {UI_IMAGE_URI}")
-    arn = _find_service_arn(apprunner)
-    if arn:
-        return apprunner.describe_service(ServiceArn=arn)["Service"]["ServiceUrl"]
-    response = apprunner.create_service(
-        ServiceName=UI_SERVICE_NAME,
-        SourceConfiguration={
-            "AuthenticationConfiguration": {"AccessRoleArn": access_role},
-            "AutoDeploymentsEnabled": False,
-            "ImageRepository": {
-                "ImageIdentifier": UI_IMAGE_URI,
-                "ImageRepositoryType": "ECR",
-                "ImageConfiguration": {
-                    "Port": "8501",
-                    "RuntimeEnvironmentVariables": {
-                        "SAGEMAKER_ENDPOINT_NAME": ENDPOINT_NAME,
-                    },
-                    "StartCommand": ("streamlit run src/summarizer/ui/streamlit_app.py "
-                                     "--server.port 8501 --server.address 0.0.0.0"),
-                },
-            },
-        },
-        InstanceConfiguration={
-            "Cpu": "0.25 vCPU",
-            "Memory": "0.5 GB",
-            "InstanceRoleArn": instance_role,
-        },
-        HealthCheckConfiguration={
-            "Protocol": "HTTP",
-            "Path": "/",
-            "Interval": 20,
-            "Timeout": 5,
-            "HealthyThreshold": 1,
-            "UnhealthyThreshold": 5,
-        },
+    try:
+        stack = cloudformation.describe_stacks(StackName=UI_STACK_NAME)["Stacks"][0]
+        if stack["StackStatus"] in ("CREATE_COMPLETE", "UPDATE_COMPLETE"):
+            return _stack_endpoint(stack)
+        cloudformation.delete_stack(StackName=UI_STACK_NAME)
+        _wait_for_stack(cloudformation, gone=True)
+    except ClientError as e:
+        if not _is_code(e, "ValidationError"):
+            raise
+    cloudformation.create_stack(
+        StackName=UI_STACK_NAME,
+        TemplateBody=json.dumps(_ui_template()),
+        Capabilities=["CAPABILITY_NAMED_IAM"],
     )
-    arn = response["Service"]["ServiceArn"]
-    deadline = time.monotonic() + 10 * 60
+    _wait_for_stack(cloudformation)
+    stack = cloudformation.describe_stacks(StackName=UI_STACK_NAME)["Stacks"][0]
+    return _stack_endpoint(stack)
+
+
+def _wait_for_stack(cloudformation, gone: bool = False, timeout_seconds: int = 15 * 60) -> None:
+    deadline = time.monotonic() + timeout_seconds
     while True:
-        service = apprunner.describe_service(ServiceArn=arn)["Service"]
-        if service["Status"] == "RUNNING":
-            return service["ServiceUrl"]
-        if service["Status"] in ("CREATE_FAILED", "DELETE_FAILED"):
-            raise RuntimeError(f"App Runner service entered {service['Status']} state")
+        try:
+            stack = cloudformation.describe_stacks(StackName=UI_STACK_NAME)["Stacks"][0]
+        except ClientError as e:
+            if gone and _is_code(e, "ValidationError"):
+                return
+            raise
+        if not gone:
+            status = stack["StackStatus"]
+            if status in ("CREATE_COMPLETE", "UPDATE_COMPLETE"):
+                return
+            if status.endswith("_FAILED") or status == "ROLLBACK_COMPLETE":
+                raise RuntimeError(f"CloudFormation stack entered {status} state")
         if time.monotonic() > deadline:
-            raise TimeoutError("App Runner service did not reach RUNNING within 10 minutes")
+            raise TimeoutError(f"stack did not reach desired state within {timeout_seconds}s")
         time.sleep(10)
 
 
@@ -409,13 +425,16 @@ def invoke(runtime, text: str, endpoint: str = ENDPOINT_NAME) -> dict:
     return json.loads(response["Body"].read())
 
 
-def destroy_all(sagemaker, iam, apprunner=None, ecr=None) -> list[str]:
+def destroy_all(sagemaker, iam, cloudformation=None, ecr=None) -> list[str]:
     deleted: list[str] = []
-    if apprunner is not None:
-        service_arn = _find_service_arn(apprunner)
-        if service_arn:
-            apprunner.delete_service(ServiceArn=service_arn)
-            deleted.append(UI_SERVICE_NAME)
+    if cloudformation is not None:
+        try:
+            cloudformation.describe_stacks(StackName=UI_STACK_NAME)
+            cloudformation.delete_stack(StackName=UI_STACK_NAME)
+            deleted.append(UI_STACK_NAME)
+        except ClientError as e:
+            if not _is_code(e, "ValidationError"):
+                raise
     state = stop(sagemaker)
     if state == "deleted":
         deleted.append(ENDPOINT_NAME)
@@ -434,10 +453,9 @@ def destroy_all(sagemaker, iam, apprunner=None, ecr=None) -> list[str]:
     if _role_exists(iam):
         delete_role(iam)
         deleted.append(ROLE_NAME)
-    for role_name, policy_name in ((UI_INSTANCE_ROLE_NAME, UI_INSTANCE_POLICY_NAME),
-                                   (UI_ACCESS_ROLE_NAME, UI_ACCESS_POLICY_NAME)):
+    for role_name in (UI_INSTANCE_ROLE_NAME, UI_ACCESS_ROLE_NAME):
         if _role_exists(iam, role_name):
-            delete_role(iam, role_name, policy_name)
+            delete_role(iam, role_name, role_name)
             deleted.append(role_name)
     if ecr is not None:
         try:
@@ -475,10 +493,10 @@ def main(argv=None) -> int:
             return 2
         print(json.dumps(result, indent=2))
     elif args.command == "deploy-ui":
-        print(deploy_ui(client("ecr"), client("apprunner"), client("iam")))
+        print(deploy_ui(client("cloudformation"), client("ecr")))
     else:
         deleted = destroy_all(client("sagemaker"), client("iam"),
-                              apprunner=client("apprunner"), ecr=client("ecr"))
+                              cloudformation=client("cloudformation"), ecr=client("ecr"))
         for name in deleted:
             print(f"deleted: {name}")
         if not deleted:
