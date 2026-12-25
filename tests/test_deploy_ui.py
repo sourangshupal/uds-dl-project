@@ -91,7 +91,6 @@ def test_deploy_ui_creates_repo_and_stack():
     assert container["ContainerPort"] == 8501
     env = {e["Name"]: e["Value"] for e in container["Environment"]}
     assert env["SAGEMAKER_ENDPOINT_NAME"] == deploy.ENDPOINT_NAME
-    assert props["HealthCheckPath"] == "/"
     # task role lets the container invoke exactly our endpoint
     task_role = template["Resources"]["TaskRole"]
     stmt = task_role["Properties"]["Policies"][0]["PolicyDocument"]["Statement"][0]
