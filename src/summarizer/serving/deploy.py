@@ -228,7 +228,7 @@ def deploy_ui(ecr, apprunner, iam) -> str:
     instance_role = ensure_ui_instance_role(iam)
     access_role = ensure_ui_access_role(iam)
     try:
-        ecr.create_repository(RepositoryName=UI_ECR_REPO)
+        ecr.create_repository(repositoryName=UI_ECR_REPO)
         print(f"created ECR repository {UI_ECR_REPO}")
     except ClientError as e:
         if not _is_code(e, "RepositoryAlreadyExistsException"):
@@ -435,7 +435,7 @@ def destroy_all(sagemaker, iam, apprunner=None, ecr=None) -> list[str]:
             deleted.append(role_name)
     if ecr is not None:
         try:
-            ecr.delete_repository(RepositoryName=UI_ECR_REPO, Force=True)
+            ecr.delete_repository(repositoryName=UI_ECR_REPO, force=True)
             deleted.append(UI_ECR_REPO)
         except ClientError as e:
             if not _is_code(e, "RepositoryNotFoundException"):

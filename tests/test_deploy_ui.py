@@ -40,18 +40,18 @@ class FakeEcr:
         self.created_repo = None
         self.deleted_repo = None
 
-    def create_repository(self, RepositoryName):
+    def create_repository(self, repositoryName):
         if self.exists:
             raise ClientError({"Error": {"Code": "RepositoryAlreadyExistsException",
                                          "Message": "exists"}}, "CreateRepository")
-        self.created_repo = RepositoryName
+        self.created_repo = repositoryName
         self.exists = True
 
-    def delete_repository(self, RepositoryName, Force=False):
+    def delete_repository(self, repositoryName, force=False):
         if not self.exists:
             raise ClientError({"Error": {"Code": "RepositoryNotFoundException",
                                          "Message": "nope"}}, "DeleteRepository")
-        self.deleted_repo = RepositoryName
+        self.deleted_repo = repositoryName
         self.exists = False
 
 
