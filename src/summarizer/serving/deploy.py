@@ -257,6 +257,58 @@ def invoke(runtime, text: str, endpoint: str = ENDPOINT_NAME) -> dict:
     return json.loads(response["Body"].read())
 
 
+def destroy_all(sagemaker, iam, apprunner=None, ecr=None) -> list[str]:
+    deleted: list[str] = []
+    if apprunner is not None:
+        try:
+            apprunner.delete_service(ServiceArn=_service_arn(apprunner))
+            deleted.append(UI_SERVICE_NAME)
+        except ClientError as e:
+            if not _is_code(e, "ResourceNotFoundException"):
+                raise
+    state = stop(sagemaker)
+    if state == "deleted":
+        deleted.append(ENDPOINT_NAME)
+    try:
+        sagemaker.delete_endpoint_config(EndpointConfigName=ENDPOINT_CONFIG_NAME)
+        deleted.append(ENDPOINT_CONFIG_NAME)
+    except ClientError as e:
+        if not _is_code(e, "ValidationException"):
+            raise
+    try:
+        sagemaker.delete_model(ModelName=MODEL_NAME)
+        deleted.append(MODEL_NAME)
+    except ClientError as e:
+        if not _is_code(e, "ValidationException"):
+            raise
+    iam_role = iam.get_role(RoleName=ROLE_NAME)["Role"]["Arn"] if _role_exists(iam) else None
+    if iam_role:
+        delete_role(iam)
+        deleted.append(ROLE_NAME)
+    if ecr is not None:
+        try:
+            ecr.delete_repository(RepositoryName=UI_ECR_REPO, Force=True)
+            deleted.append(UI_ECR_REPO)
+        except ClientError as e:
+            if not _is_code(e, "RepositoryNotFoundException"):
+                raise
+    return deleted
+
+
+def _role_exists(iam) -> bool:
+    try:
+        iam.get_role(RoleName=ROLE_NAME)
+        return True
+    except ClientError as e:
+        if _is_code(e, "NoSuchEntity"):
+            return False
+        raise
+
+
+def _service_arn(apprunner) -> str:
+    return f"arn:aws:apprunner:us-east-1:{ACCOUNT_ID}:service/{UI_SERVICE_NAME}"
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="summarizer-endpoint")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -283,7 +335,12 @@ def main(argv=None) -> int:
             return 2
         print(json.dumps(result, indent=2))
     else:
-        print(f"'{args.command}' is not implemented yet")
+        deleted = destroy_all(client("sagemaker"), client("iam"),
+                              apprunner=client("apprunner"), ecr=client("ecr"))
+        for name in deleted:
+            print(f"deleted: {name}")
+        if not deleted:
+            print("nothing to destroy")
     return 0
 
 
