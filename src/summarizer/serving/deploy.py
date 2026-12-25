@@ -219,12 +219,17 @@ def ensure_ui_infra_role(iam) -> str:
     return f"arn:aws:iam::{ACCOUNT_ID}:role/{UI_INFRA_ROLE_NAME}"
 
 
-def _find_gateway_arn(ecs) -> str | None:
-    response = ecs.list_gateways(names=[UI_SERVICE_NAME])
-    for gateway in response.get("gateways", []):
-        if gateway.get("name") == UI_SERVICE_NAME:
-            return gateway["gatewayArn"]
-    return None
+UI_SERVICE_ARN = f"arn:aws:ecs:{REGION}:{ACCOUNT_ID}:service/default/{UI_SERVICE_NAME}"
+
+
+def _gateway_exists(ecs) -> bool:
+    try:
+        ecs.describe_express_gateway_service(serviceArn=UI_SERVICE_ARN)
+        return True
+    except ClientError as e:
+        if _is_code(e, "ResourceNotFoundException"):
+            return False
+        raise
 
 
 def _gateway_endpoint(ecs, service_arn: str, timeout_seconds: int = 45 * 60) -> str:
@@ -258,9 +263,8 @@ def deploy_ui(ecs, iam, ecr) -> str:
     print(f"  docker build -f docker/Dockerfile.ui -t {UI_IMAGE_URI} .")
     print(f"  aws ecr get-login-password --region {REGION} | docker login --username AWS --password-stdin {registry}")
     print(f"  docker push {UI_IMAGE_URI}")
-    arn = _find_gateway_arn(ecs)
-    if arn:
-        return _gateway_endpoint(ecs, arn)
+    if _gateway_exists(ecs):
+        return _gateway_endpoint(ecs, UI_SERVICE_ARN)
     response = ecs.create_express_gateway_service(
         serviceName=UI_SERVICE_NAME,
         executionRoleArn=execution_role,
@@ -432,11 +436,9 @@ def invoke(runtime, text: str, endpoint: str = ENDPOINT_NAME) -> dict:
 
 def destroy_all(sagemaker, iam, ecs=None, ecr=None) -> list[str]:
     deleted: list[str] = []
-    if ecs is not None:
-        gateway_arn = _find_gateway_arn(ecs)
-        if gateway_arn:
-            ecs.delete_express_gateway_service(serviceArn=gateway_arn)
-            deleted.append(UI_SERVICE_NAME)
+    if ecs is not None and _gateway_exists(ecs):
+        ecs.delete_express_gateway_service(serviceArn=UI_SERVICE_ARN)
+        deleted.append(UI_SERVICE_NAME)
     state = stop(sagemaker)
     if state == "deleted":
         deleted.append(ENDPOINT_NAME)

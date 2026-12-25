@@ -75,13 +75,6 @@ class FakeEcsExpress:
         self.deleted = False
         self.describe_calls = 0
 
-    def list_gateways(self, names=None, status=None, maxResults=None, nextToken=None):
-        gateways = []
-        if self.exists:
-            gateways.append({"gatewayArn": SERVICE_ARN, "name": deploy.UI_SERVICE_NAME,
-                             "status": "ACTIVE" if self.active else "CREATING"})
-        return {"gateways": gateways}
-
     def describe_express_gateway_service(self, serviceArn, include=None):
         self.describe_calls += 1
         if not self.exists:
