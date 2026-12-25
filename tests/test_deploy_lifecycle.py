@@ -138,7 +138,7 @@ def test_start_wait_returns_in_service():
 
 
 def test_start_is_noop_when_endpoint_exists():
-    sm, iam = FakeSageMaker(endpoint_exists=True), FakeIam()
+    sm, iam = FakeSageMaker(endpoint_exists=True, model_exists=True), FakeIam()
     assert deploy.start(sm, iam, wait=False) == "exists"
     assert sm.created_endpoint is None
 
