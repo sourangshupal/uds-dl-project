@@ -138,6 +138,7 @@ git switch deployment/aws
 | 🧪 [Experiments & DVC](docs/experiments.md) | W&B tracking, reproducibility, and curated quality review |
 | 🔭 [Observability](docs/observability.md) | Optional Logfire tracing and privacy boundaries |
 | ☁️ [SageMaker](docs/sagemaker.md) | Dry-run-first managed GPU training submission |
+| 🚀 [Inference Deployment](docs/inference-deployment.md) | Step-by-step student guide: SageMaker real-time endpoint + Streamlit UI on ECS Express Mode |
 | 🏗️ [Architecture](docs/architecture.md) | Pipeline structure and train/inference design |
 
 ---
