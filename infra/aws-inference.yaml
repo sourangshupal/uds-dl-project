@@ -1,0 +1,94 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Scoped GitHub OIDC and inference-serving resources for uds-summarizer (SageMaker endpoint + ECS Express Mode UI)
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: sourangshupal@17902554/uds-dl-project@1483503993
+    Description: Exact immutable owner and repository names and IDs in the GitHub OIDC subject
+  GitHubBranch:
+    Type: String
+    Default: sourangshupal/sagemaker-inference-deployment
+  GitHubOIDCProviderArn:
+    Type: String
+    Default: ''
+    Description: Existing OIDC provider for token.actions.githubusercontent.com; leave empty to create one (only one can exist per account)
+  UiEcrRepository:
+    Type: String
+    Default: uds-summarizer-ui
+Conditions:
+  CreateOIDCProvider: !Equals [!Ref GitHubOIDCProviderArn, '']
+Resources:
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+  GitHubRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 7200
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [CreateOIDCProvider, !Ref GitHubOidc, !Ref GitHubOIDCProviderArn]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepository}:ref:refs/heads/${GitHubBranch}'
+      Policies:
+        - PolicyName: github-inference
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # The CLI creates, updates and deletes these roles itself.
+              - Effect: Allow
+                Action: [iam:GetRole, iam:CreateRole, iam:PutRolePolicy,
+                         iam:DeleteRolePolicy, iam:AttachRolePolicy, iam:DetachRolePolicy,
+                         iam:DeleteRole, iam:ListAttachedRolePolicies]
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/uds-summarizer-*'
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/uds-summarizer-*'
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: [sagemaker.amazonaws.com, ecs.amazonaws.com, ecs-tasks.amazonaws.com]
+              # SageMaker model, endpoint config, endpoint lifecycle (scoped to stack names).
+              - Effect: Allow
+                Action: [sagemaker:CreateModel, sagemaker:DescribeModel, sagemaker:DeleteModel,
+                         sagemaker:ListTags]
+                Resource: !Sub 'arn:${AWS::Partition}:sagemaker:${AWS::Region}:${AWS::AccountId}:model/uds-summarizer-*'
+              - Effect: Allow
+                Action: [sagemaker:CreateEndpointConfig, sagemaker:DescribeEndpointConfig,
+                         sagemaker:DeleteEndpointConfig]
+                Resource: !Sub 'arn:${AWS::Partition}:sagemaker:${AWS::Region}:${AWS::AccountId}:endpoint-config/uds-summarizer-*'
+              - Effect: Allow
+                Action: [sagemaker:CreateEndpoint, sagemaker:DescribeEndpoint,
+                         sagemaker:DeleteEndpoint, sagemaker:UpdateEndpoint, sagemaker:ListTags]
+                Resource: !Sub 'arn:${AWS::Partition}:sagemaker:${AWS::Region}:${AWS::AccountId}:endpoint/uds-summarizer-*'
+              # Smoke-test invoke from the start workflow.
+              - Effect: Allow
+                Action: [sagemaker:InvokeEndpoint, sagemaker:DescribeEndpoint]
+                Resource: !Sub 'arn:${AWS::Partition}:sagemaker:${AWS::Region}:${AWS::AccountId}:endpoint/uds-summarizer-endpoint'
+              # UI image push.
+              - Effect: Allow
+                Action: [ecr:GetAuthorizationToken]
+                Resource: '*'
+              - Effect: Allow
+                Action: [ecr:CreateRepository, ecr:DescribeRepositories, ecr:DeleteRepository,
+                         ecr:BatchCheckLayerAvailability, ecr:CompleteLayerUpload,
+                         ecr:InitiateLayerUpload, ecr:PutImage, ecr:UploadLayerPart,
+                         ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:ListImages]
+                Resource: !Sub 'arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${UiEcrRepository}'
+              # ECS Express Mode service lifecycle.
+              - Effect: Allow
+                Action: [ecs:CreateExpressGatewayService, ecs:DescribeExpressGatewayService,
+                         ecs:UpdateExpressGatewayService, ecs:DeleteExpressGatewayService]
+                Resource: !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:service/default/uds-summarizer-*'
+Outputs:
+  GitHubRoleArn:
+    Value: !GetAtt GitHubRole.Arn
+    Description: Set as the INFERENCE_ROLE_ARN repository variable

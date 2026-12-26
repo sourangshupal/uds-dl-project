@@ -75,20 +75,26 @@ sequenceDiagram
 
 ## Step 1 — Point the code at YOUR account
 
-The deployment module pins account-level constants at the top of `src/summarizer/serving/deploy.py` (lines 11–44). **Edit them before running on your own account:**
+Every account-level value in the deployment module is an environment variable with a default (see the top of `src/summarizer/serving/deploy.py`). Export yours before running — nothing to edit:
 
-| Constant | What to change it to |
-|---|---|
-| `REGION` | your region (must match everywhere, e.g. `us-east-1`) |
-| `ACCOUNT_ID` | your 12-digit account id from `aws sts get-caller-identity` |
-| `MODEL_S3_URI` / `MODEL_S3_ARN` | the bucket/object you will create in Step 2 |
-| `DLC_IMAGE` / `DLC_REPO_ARN` | only if you change region or DLC version |
+```sh
+export AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export SAGEMAKER_REGION=us-east-1          # must match everywhere
+# Defaults derive the rest: MODEL_S3_URI becomes
+# s3://sagemaker-$SAGEMAKER_REGION-$AWS_ACCOUNT_ID/uds-summarizer/serving/model-with-code.tar.gz
+# Override only if your setup differs:
+# export SAGEMAKER_SERVING_BUCKET=your-bucket
+# export SERVING_MODEL_S3_URI=s3://your-bucket/path/model-with-code.tar.gz
+# export SAGEMAKER_DLC_IMAGE=...           # only for another region/DLC version
+```
+
+In GitHub Actions the same values come from repository variables — see [09-GITHUB_ACTIONS.md](09-GITHUB_ACTIONS.md).
 
 **Verify:**
 
 ```sh
-grep -n 'REGION\|ACCOUNT_ID' src/summarizer/serving/deploy.py | head -5
-# Every value above must be YOURS, not the original account's
+uv run python -c "from summarizer.serving import deploy; print(deploy.ACCOUNT_ID, deploy.MODEL_S3_URI)"
+# Both must show YOUR account id, not the original account's
 ```
 
 ---

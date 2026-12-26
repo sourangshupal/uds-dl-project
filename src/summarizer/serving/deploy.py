@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -8,40 +9,51 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-REGION = "us-east-1"
-ACCOUNT_ID = "685057748560"
 
-ENDPOINT_NAME = "uds-summarizer-endpoint"
-MODEL_NAME = "uds-summarizer-model"
-ENDPOINT_CONFIG_NAME = "uds-summarizer-config"
-ROLE_NAME = "uds-summarizer-sagemaker-execution"
-ROLE_ARN = f"arn:aws:iam::{ACCOUNT_ID}:role/{ROLE_NAME}"
-INSTANCE_TYPE = "ml.g4dn.xlarge"
+def _env(name: str, default: str) -> str:
+    value = os.environ.get(name)
+    return value if value else default
 
-MODEL_S3_URI = (
-    "s3://sagemaker-us-east-1-685057748560/uds-summarizer/serving/"
-    "model-with-code.tar.gz"
-)
-MODEL_S3_ARN = (
-    "arn:aws:s3:::sagemaker-us-east-1-685057748560/uds-summarizer/serving/"
-    "model-with-code.tar.gz"
-)
-DLC_IMAGE = (
+
+REGION = _env("SAGEMAKER_REGION", "us-east-1")
+ACCOUNT_ID = _env("AWS_ACCOUNT_ID", "685057748560")
+
+ENDPOINT_NAME = _env("SAGEMAKER_ENDPOINT_NAME", "uds-summarizer-endpoint")
+MODEL_NAME = _env("SAGEMAKER_MODEL_NAME", "uds-summarizer-model")
+ENDPOINT_CONFIG_NAME = _env("SAGEMAKER_ENDPOINT_CONFIG_NAME", "uds-summarizer-config")
+ROLE_NAME = _env("SAGEMAKER_ROLE_NAME", "uds-summarizer-sagemaker-execution")
+ROLE_ARN = _env("SAGEMAKER_ROLE_ARN", f"arn:aws:iam::{ACCOUNT_ID}:role/{ROLE_NAME}")
+INSTANCE_TYPE = _env("SAGEMAKER_INSTANCE_TYPE", "ml.g4dn.xlarge")
+
+SERVING_BUCKET = _env("SAGEMAKER_SERVING_BUCKET",
+                      f"sagemaker-{REGION}-{ACCOUNT_ID}")
+SERVING_MODEL_KEY = _env("SERVING_MODEL_S3_KEY",
+                         "uds-summarizer/serving/model-with-code.tar.gz")
+MODEL_S3_URI = _env("SERVING_MODEL_S3_URI",
+                    f"s3://{SERVING_BUCKET}/{SERVING_MODEL_KEY}")
+MODEL_S3_ARN = _env("SERVING_MODEL_S3_ARN",
+                    f"arn:aws:s3:::{SERVING_BUCKET}/{SERVING_MODEL_KEY}")
+DLC_IMAGE = _env(
+    "SAGEMAKER_DLC_IMAGE",
     "763104351884.dkr.ecr.us-east-1.amazonaws.com/"
-    "huggingface-pytorch-inference:2.6.0-transformers4.51.3-gpu-py312-cu124-ubuntu22.04-v2.3"
+    "huggingface-pytorch-inference:2.6.0-transformers4.51.3-gpu-py312-cu124-ubuntu22.04-v2.3",
 )
-DLC_REPO_ARN = (
-    "arn:aws:ecr:us-east-1:763104351884:repository/huggingface-pytorch-inference"
+DLC_REPO_ARN = _env(
+    "SAGEMAKER_DLC_REPO_ARN",
+    "arn:aws:ecr:us-east-1:763104351884:repository/huggingface-pytorch-inference",
 )
 
-UI_SERVICE_NAME = "uds-summarizer-ui"
-UI_EXECUTION_ROLE_NAME = "uds-summarizer-ui-execution"
-UI_TASK_ROLE_NAME = "uds-summarizer-ui-task"
-UI_INFRA_ROLE_NAME = "uds-summarizer-ui-infrastructure"
-UI_ECR_REPO = "uds-summarizer-ui"
-UI_INSTANCE_ROLE_NAME = "uds-summarizer-ui-instance"
-UI_ACCESS_ROLE_NAME = "uds-summarizer-ui-access"
-ENDPOINT_ARN = f"arn:aws:sagemaker:{REGION}:{ACCOUNT_ID}:endpoint/{ENDPOINT_NAME}"
+UI_SERVICE_NAME = _env("SAGEMAKER_UI_SERVICE_NAME", "uds-summarizer-ui")
+UI_EXECUTION_ROLE_NAME = _env("SAGEMAKER_UI_EXECUTION_ROLE_NAME",
+                              "uds-summarizer-ui-execution")
+UI_TASK_ROLE_NAME = _env("SAGEMAKER_UI_TASK_ROLE_NAME", "uds-summarizer-ui-task")
+UI_INFRA_ROLE_NAME = _env("SAGEMAKER_UI_INFRA_ROLE_NAME",
+                          "uds-summarizer-ui-infrastructure")
+UI_ECR_REPO = _env("SAGEMAKER_UI_ECR_REPOSITORY", "uds-summarizer-ui")
+UI_INSTANCE_ROLE_NAME = _env("SAGEMAKER_UI_INSTANCE_ROLE_NAME",
+                             "uds-summarizer-ui-instance")
+UI_ACCESS_ROLE_NAME = _env("SAGEMAKER_UI_ACCESS_ROLE_NAME", "uds-summarizer-ui-access")
+ENDPOINT_ARN = (f"arn:aws:sagemaker:{REGION}:{ACCOUNT_ID}:endpoint/{ENDPOINT_NAME}")
 def image_uri(tag: str = "latest") -> str:
     return f"{ACCOUNT_ID}.dkr.ecr.{REGION}.amazonaws.com/{UI_ECR_REPO}:{tag}"
 

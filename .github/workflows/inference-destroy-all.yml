@@ -1,0 +1,34 @@
+name: Destroy inference stack
+# Delete every resource the inference stack created: UI express service, endpoint,
+# endpoint config, model, IAM roles, and the UI ECR repository. S3 artifacts stay.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type DESTROY to confirm deletion of all inference resources"
+        required: true
+        type: string
+permissions:
+  id-token: write
+  contents: read
+env:
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+  SAGEMAKER_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+jobs:
+  destroy:
+    if: ${{ inputs.confirm == 'DESTROY' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.INFERENCE_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+      - name: Destroy all inference resources
+        run: uv run summarizer-endpoint destroy-all

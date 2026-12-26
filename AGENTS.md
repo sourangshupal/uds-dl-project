@@ -180,7 +180,14 @@ guarantee about the current checkout or future runs:
 
 ## Deployment status (2026-12-25)
 
-Live AWS stack, all managed by `uv run summarizer-endpoint` (see `docs/04-INFERENCE.md`):
+Live AWS stack, all managed by `uv run summarizer-endpoint` (see `docs/04-INFERENCE.md`).
+The same lifecycle is exposed as GitHub Actions + OIDC workflows (no stored keys):
+`infra/aws-inference.yaml` creates a scoped `GitHubRole`; `.github/workflows/`
+holds dispatch-only start / stop / deploy-ui / destroy-all workflows (nightly
+stop cron ships commented out until the demo week ends). Configuration is via
+environment variables with the deployed values as defaults (`AWS_ACCOUNT_ID`,
+`SAGEMAKER_REGION`, `SERVING_MODEL_S3_URI`, `SAGEMAKER_DLC_IMAGE`, …) — see
+`docs/09-GITHUB_ACTIONS.md`.
 
 - SageMaker real-time endpoint `uds-summarizer-endpoint` on `ml.g4dn.xlarge`
   (us-east-1, on-demand ~$0.736/hr only while started). Serves

@@ -142,6 +142,7 @@ git switch deployment/aws
 | 🧪 [06 · Experiments & DVC](docs/06-experiments.md) | W&B tracking, reproducibility, and curated quality review |
 | 🔭 [07 · Observability](docs/07-observability.md) | Optional Logfire tracing and privacy boundaries |
 | 🛠️ [08 · Troubleshooting](docs/08-TROUBLESHOOTING.md) | Fixes for deployment and local workflow errors |
+| ⚙️ [09 · GitHub Actions](docs/09-GITHUB_ACTIONS.md) | OIDC workflows to start/stop the endpoint, deploy the UI, and destroy the stack |
 
 ---
 

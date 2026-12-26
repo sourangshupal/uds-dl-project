@@ -14,6 +14,7 @@ flowchart TD
     Q --> R["Reproduce / track<br/>experiments (W&B, DVC)"] --> EX["06-experiments.md"]
     Q --> O["Add tracing &<br/>observability"] --> OB["07-observability.md"]
     Q --> T["Fix an error or<br/>unexpected behavior"] --> TR["08-TROUBLESHOOTING.md"]
+    Q --> G["Operate the stack<br/>from GitHub Actions"] --> AC["09-GITHUB_ACTIONS.md"]
 ```
 
 ## Recommended Reading Order
@@ -28,6 +29,7 @@ flowchart TD
 | 06 | **[06-experiments.md](06-experiments.md)** | Anyone rerunning experiments | Reproducibility, Weights & Biases tracking, DVC pipeline, and curated quality review. |
 | 07 | **[07-observability.md](07-observability.md)** | Operators / reviewers | Optional Logfire tracing, metrics, and telemetry privacy boundaries. |
 | 08 | **[08-TROUBLESHOOTING.md](08-TROUBLESHOOTING.md)** | Anyone hitting an error | Fixes for endpoint quota/IAM failures, Fargate tag caching, DNS caching, and local memory/GPU issues. |
+| 09 | **[09-GITHUB_ACTIONS.md](09-GITHUB_ACTIONS.md)** | Students operating the stack via CI/CD | GitHub Actions + OIDC workflows to start/stop the endpoint, deploy the UI with immutable tags, and destroy the stack — same trust model as the training branch. |
 
 ## Quick Commands
 
@@ -51,4 +53,8 @@ uv run summarizer-endpoint invoke --text-file article.txt
 uv run summarizer-endpoint deploy-ui   # Streamlit UI on ECS Express Mode
 uv run summarizer-endpoint stop        # endpoint billing stops here
 uv run summarizer-endpoint destroy-all # delete every resource the stack created
+
+# Same lifecycle from GitHub Actions (see 09-GITHUB_ACTIONS.md)
+gh workflow run "Start inference endpoint" --repo <you>/uds-dl-project
+gh workflow run "Stop inference endpoint" --repo <you>/uds-dl-project
 ```
