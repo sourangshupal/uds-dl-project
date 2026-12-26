@@ -133,13 +133,15 @@ git switch deployment/aws
 
 | Guide | Description |
 |---|---|
-| 💻 [Local Development](docs/local-development.md) | Setup, `uv` commands, Streamlit, and Docker builds |
-| 📊 [Evaluation](docs/evaluation.md) | Held-out ROUGE evaluation and prediction reports |
-| 🧪 [Experiments & DVC](docs/experiments.md) | W&B tracking, reproducibility, and curated quality review |
-| 🔭 [Observability](docs/observability.md) | Optional Logfire tracing and privacy boundaries |
-| ☁️ [SageMaker](docs/sagemaker.md) | Dry-run-first managed GPU training submission |
-| 🚀 [Inference Deployment](docs/inference-deployment.md) | Step-by-step student guide: SageMaker real-time endpoint + Streamlit UI on ECS Express Mode |
-| 🏗️ [Architecture](docs/architecture.md) | Pipeline structure and train/inference design |
+| 📖 [Documentation Index](docs/README.md) | Numbered reading order, decision chart, and quick commands |
+| 🏗️ [01 · Project Overview & Architecture](docs/01-PROJECT.md) | End-to-end pipeline design, data flow, and source map |
+| 💻 [02 · Local Setup](docs/02-LOCAL_SETUP.md) | Setup, `uv` commands, FastAPI, and Docker builds |
+| ☁️ [03 · SageMaker GPU Training](docs/03-SAGEMAKER.md) | Dry-run-first managed GPU training submission |
+| 🚀 [04 · Inference Deployment](docs/04-INFERENCE.md) | Step-by-step student guide: SageMaker real-time endpoint + Streamlit UI on ECS Express Mode |
+| 📊 [05 · Evaluation](docs/05-evaluation.md) | Held-out ROUGE evaluation and prediction reports |
+| 🧪 [06 · Experiments & DVC](docs/06-experiments.md) | W&B tracking, reproducibility, and curated quality review |
+| 🔭 [07 · Observability](docs/07-observability.md) | Optional Logfire tracing and privacy boundaries |
+| 🛠️ [08 · Troubleshooting](docs/08-TROUBLESHOOTING.md) | Fixes for deployment and local workflow errors |
 
 ---
 

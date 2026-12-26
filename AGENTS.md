@@ -68,10 +68,11 @@ keep dated observations distinct from verified current state.
 - `dvc.yaml`: ingest → prepare → train → evaluation and quality. No remote is configured.
   Stages have persistent outputs, but reruns may still modify them. The prior training
   predates this DVC configuration; do not represent it as a DVC-recorded experiment.
-- `docker/`: training and inference Dockerfiles; see `docs/local-development.md` and
-  `docs/sagemaker.md`. `.env`, datasets and artifacts are excluded from build context.
-- Further details: `docs/architecture.md`, `docs/evaluation.md`,
-  `docs/experiments.md`, `docs/observability.md`, and `docs/sagemaker.md`.
+- `docker/`: training and inference Dockerfiles; see `docs/02-LOCAL_SETUP.md` and
+  `docs/03-SAGEMAKER.md`. `.env`, datasets and artifacts are excluded from build context.
+- Further details: `docs/01-PROJECT.md`, `docs/05-evaluation.md`,
+  `docs/06-experiments.md`, `docs/07-observability.md`, and `docs/03-SAGEMAKER.md`.
+  The docs are a numbered teaching sequence; `docs/README.md` is the index.
 
 ## Environment and credentials
 
@@ -126,7 +127,7 @@ uv run summarizer-serve
 curl http://localhost:8000/health
 curl -X POST http://localhost:8000/summarize -H 'Content-Type: application/json' -d '{"text":"A news article goes here."}'
 
-# SageMaker real-time inference endpoint (on-demand; see docs/sagemaker.md)
+# SageMaker real-time inference endpoint (on-demand; see docs/04-INFERENCE.md)
 uv run summarizer-endpoint start    # ~6-8 min; idempotent, recreates on artifact/image change
 uv run summarizer-endpoint status
 uv run summarizer-endpoint invoke --text-file article.txt
@@ -145,8 +146,8 @@ uv run dvc exp run
 ```
 
 For SageMaker's required image, role, S3 data/output/checkpoint arguments and dry-run
-example, see `docs/sagemaker.md`; `--submit` creates a billable external job.
-For Docker build/run commands, see `docs/local-development.md`.
+example, see `docs/03-SAGEMAKER.md`; `--submit` creates a billable external job.
+For Docker build/run commands, see `docs/02-LOCAL_SETUP.md`.
 
 ## Local results and verification (2026-12-09)
 
@@ -179,7 +180,7 @@ guarantee about the current checkout or future runs:
 
 ## Deployment status (2026-12-25)
 
-Live AWS stack, all managed by `uv run summarizer-endpoint` (see `docs/sagemaker.md`):
+Live AWS stack, all managed by `uv run summarizer-endpoint` (see `docs/04-INFERENCE.md`):
 
 - SageMaker real-time endpoint `uds-summarizer-endpoint` on `ml.g4dn.xlarge`
   (us-east-1, on-demand ~$0.736/hr only while started). Serves
@@ -211,7 +212,7 @@ Live AWS stack, all managed by `uv run summarizer-endpoint` (see `docs/sagemaker
   download and retrain; the earlier dry run did not create a recorded pipeline run.
 - Improve factuality and repetition evaluation with a larger, reviewed and
   representative set. The current three cases and simple flags are a smoke test.
-- `docs/observability.md` documents known telemetry privacy boundaries. The app's
+- `docs/07-observability.md` documents known telemetry privacy boundaries. The app's
   `.env` lookup depends on the working directory; verify this when using other
   launchers, containers or cloud jobs.
 - Actual source and reports take precedence if this handoff becomes stale. Avoid

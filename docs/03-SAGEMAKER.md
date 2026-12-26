@@ -1,4 +1,4 @@
-# SageMaker GPU training and inference endpoints
+# 03 · SageMaker GPU Training
 
 SageMaker Serverless Inference does not support GPU inference. For training, SageMaker managed training jobs provision GPU instances for the duration of the job. This project also deploys the trained model as an on-demand real-time inference endpoint via `summarizer-endpoint`.
 

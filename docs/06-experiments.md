@@ -1,4 +1,4 @@
-# Experiments, reproducibility and quality review
+# 06 · Experiments, Reproducibility and Quality Review
 
 Copy `.env.example` to `.env` and set `HF_TOKEN` for authenticated Hugging Face
 Hub requests. The app loads `.env` from its current working directory before SDK

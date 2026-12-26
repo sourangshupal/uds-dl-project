@@ -1,4 +1,4 @@
-# Architecture
+# 01 · Project Overview & Architecture
 
 The ingestion command downloads a pinned dataset revision; preparation validates each split and selects reproducible subsets. The trainer tokenizes the prepared data and saves model, tokenizer and run settings. Inference loads only that artifact and exposes an HTTP API. Evaluation is separate and never trains a model. SageMaker uses the same trainer, with input, output and checkpoint paths mapped to `/opt/ml` locations.
 

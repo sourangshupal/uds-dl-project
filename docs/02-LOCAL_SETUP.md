@@ -1,4 +1,4 @@
-# Local development
+# 02 · Local Setup
 
 Run `uv sync --extra dev` and `uv run pytest -q`. The first sync creates `uv.lock`; Docker builds require that lock file. Commit the resulting lock file if the project is placed under version control. Use `uv run summarizer-ingest`, `uv run summarizer-prepare`, then `uv run summarizer-train`. Raw dataset download can be large. Edit the YAML configs before a longer run. Lower batch size, input length or training subset if memory is insufficient. CUDA is selected automatically when available; Apple Silicon and CPU-only hosts run training on CPU or the backend selected by Transformers. Local Docker on macOS does not expose an NVIDIA GPU.
 

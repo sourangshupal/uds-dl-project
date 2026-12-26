@@ -1,4 +1,4 @@
-# Observability with Logfire
+# 07 · Observability with Logfire
 
 The service and command-line jobs work locally without a Logfire account. To opt in,
 create a Logfire project and a write token, then set it in the shell running the app:

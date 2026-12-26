@@ -1,4 +1,4 @@
-# Inference Deployment Guide (SageMaker Real-Time Endpoint + Streamlit UI)
+# 04 · Inference Deployment Guide (SageMaker Real-Time Endpoint + Streamlit UI)
 
 **Student edition — from a trained `model.tar.gz` to a public summarization web app, step by step, on your own AWS account.** This is the follow-up to the SageMaker training guide: once training has produced a model artifact in S3, this guide serves it behind a GPU endpoint and puts a browser UI in front of it. Every step ends with a *Verify* block so you know it worked before spending money.
 
@@ -64,7 +64,7 @@ sequenceDiagram
 |---|---|---|---|
 | 1 | AWS account + CLI configured | `aws configure` (region `us-east-1`) | `aws sts get-caller-identity` |
 | 2 | `ml.g4dn.xlarge` endpoint quota ≥ 1 | Console → Service Quotas → SageMaker → "ml.g4dn.xlarge for endpoint usage" | `aws service-quotas list-service-quotas --service-code sagemaker --region us-east-1 --query 'Quotas[?contains(QuotaName, `g4dn.xlarge`) && contains(QuotaName, `endpoint`)]'` |
-| 3 | This repo, env ready | see `docs/local-development.md` | `uv sync --locked --extra dev` |
+| 3 | This repo, env ready | see [02-LOCAL_SETUP.md](02-LOCAL_SETUP.md) | `uv sync --locked --extra dev` |
 | 4 | A trained `model.tar.gz` in S3 | from the training branch's SageMaker job, or upload a locally trained one | `aws s3 ls s3://YOUR-BUCKET/.../model.tar.gz` |
 | 5 | Docker (UI step only) | Docker Desktop / colima | `docker version` |
 | 6 | IAM rights to create roles + SageMaker + ECS | sandbox `AdministratorAccess` is fine for class; delete after | (covered by Step 2) |
@@ -208,7 +208,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" https://YOUR-URL.ecs.us-east-1.on.aws
 ## Step 6 — Test end to end in the browser
 
 1. Open the URL printed in Step 5.3 — you should see the **News Summarizer** page with a text box.
-2. Paste any news article (sample inputs are in the class materials / `docs/sagemaker.md` flow) and click **Summarize**.
+2. Paste any news article and click **Summarize**.
 3. Expect a summary plus a caption like `1 chunk(s) · 145 input tokens · 1.36s generation`.
 
 **While testing, check for:** (1) facts in the summary that appear only in the article — not invented, (2) numbers preserved exactly, (3) no repeated sentences across chunks on long inputs.
@@ -263,17 +263,7 @@ aws ecs describe-express-gateway-service \
 
 ---
 
-## Troubleshooting quick reference
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| `start` → `ResourceLimitExceeded` | No g4dn.xlarge endpoint quota | Service Quotas increase request (do it early) |
-| Endpoint `Failed` | Role can't read S3 artifact, or wrong image arch | Check CloudWatch endpoint logs; re-verify Step 1 constants |
-| `AccessDenied` on role create | IAM user lacks `iam:CreateRole`/`PassRole` | Scope policy per Step 0 note |
-| `AccessDenied` on ECR pull at startup | `ecr:GetAuthorizationToken` must be on `*` | Already in the CLI's policy — if you hand-rolled a role, repo-scoping this action fails (implicit deny) |
-| UI serves old code after push | Fargate tag caching | New immutable tag + `deploy-ui --image-tag <new>` |
-| "Could not resolve host" on fresh URL | macOS negative-DNS caching | `nslookup <host> 1.1.1.1`; `sudo killall -HUP mDNSResponder` |
-| UI error while endpoint is up | Task role / app issue | CloudWatch `/aws/ecs/default/uds-summarizer-ui-*` logs first |
+For common errors (quota, IAM, tag caching, DNS), see [08-TROUBLESHOOTING.md](08-TROUBLESHOOTING.md).
 
 ## Cheat sheet — every value in one place
 
@@ -286,4 +276,4 @@ aws ecs describe-express-gateway-service \
 | UI image tag | you choose a fresh immutable tag per build (Step 5) |
 | Public UI URL | printed by `deploy-ui`; stable across image updates |
 
-For the training side that produces the source artifact, see the SageMaker training guide from the class (`docs/sagemaker.md` on this branch covers the submission flow; the full step-by-step is the training branch's AWS doc). For local inference behavior the serving code reuses, see `docs/architecture.md`.
+For the training side that produces the source artifact, see [03-SAGEMAKER.md](03-SAGEMAKER.md). For the pipeline design the serving code reuses, see [01-PROJECT.md](01-PROJECT.md).
