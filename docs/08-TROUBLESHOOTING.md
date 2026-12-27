@@ -10,6 +10,7 @@ Fixes for errors you are most likely to hit, organized by where they occur. Each
 | Endpoint reaches `Failed` state | Execution role can't read the S3 artifact, wrong DLC image, or wrong architecture | Check CloudWatch `/aws/sagemaker/Endpoints/uds-summarizer-endpoint` logs; re-verify the constants in Step 1 of [04-INFERENCE.md](04-INFERENCE.md) |
 | `AccessDenied` when creating roles | Submitting identity lacks `iam:CreateRole` / `iam:PassRole` | Scope the IAM policy per Step 0 of [04-INFERENCE.md](04-INFERENCE.md) |
 | `AccessDenied` on ECR pull at endpoint startup | `ecr:GetAuthorizationToken` was scoped to a repository | This action only works with `Resource: "*"` — repo-scoping produces an implicit deny. The CLI's policy already uses `*`; if you hand-rolled a role, fix that statement |
+| Stack deploy fails with `AWS::EarlyValidation::ResourceExistenceCheck` | An OIDC provider for `token.actions.githubusercontent.com` already exists in the account (e.g. from the training stack); only one is allowed per URL | `aws iam list-open-id-connect-providers` → pass that ARN as `GitHubOIDCProviderArn` (Step 10 of [04-INFERENCE.md](04-INFERENCE.md)) |
 | Endpoint takes ~6–8 min to become `InService` | Normal (model download + container start on a fresh instance) | Wait; `start` polls up to 15 minutes |
 
 ## Streamlit UI (ECS Express Mode)

@@ -324,6 +324,8 @@ aws cloudformation deploy \
   --capabilities CAPABILITY_IAM
 ```
 
+> **Already have an OIDC provider?** If the training stack (or anything else) already created the `token.actions.githubusercontent.com` provider in this account, deploy with an empty `GitHubOIDCProviderArn=""` fails early with `AWS::EarlyValidation::ResourceExistenceCheck` — AWS allows only one provider per URL per account. Find it with `aws iam list-open-id-connect-providers` and pass its ARN as the parameter; the stack reuses it instead of creating one.
+
 **Verify:**
 
 ```sh
