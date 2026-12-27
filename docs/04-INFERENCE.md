@@ -432,7 +432,7 @@ gh workflow run "Destroy inference stack" --repo "$GH_FULL" \
   --ref sourangshupal/sagemaker-inference-deployment -f confirm=DESTROY
 ```
 
-This deletes, waiting for each asynchronous deletion in turn (~10–15 min total): the UI express service, the endpoint, the endpoint config, the model, the endpoint IAM role, all five UI IAM roles, and the ECR repository (`force=True` even removes pushed images). **S3 artifacts stay** — delete them separately if you want zero storage cost:
+This deletes, waiting for each asynchronous deletion in turn (~15–40 min total): the UI express service (its deletion alone can exceed 15 min — the status goes `INACTIVE` long before the service is actually removed; the CLI waits up to 30 minutes with progress output), the endpoint, the endpoint config, the model, the endpoint IAM role, all five UI IAM roles, and the ECR repository (`force=True` even removes pushed images). **If a previous run timed out, just re-run `destroy-all` — it resumes where it left off** (deleting an already-deleting service is handled). **S3 artifacts stay** — delete them separately if you want zero storage cost:
 
 ```sh
 aws s3 rm s3://YOUR-BUCKET/uds-summarizer/serving/ --recursive

@@ -320,7 +320,7 @@ def _already_exists(exc: ClientError) -> bool:
         "already exist" in exc.response.get("Error", {}).get("Message", "").lower()
 
 
-def _wait_endpoint_gone(sagemaker, timeout_seconds: int = 600) -> None:
+def _wait_endpoint_gone(sagemaker, timeout_seconds: int = 20 * 60) -> None:
     deadline = time.monotonic() + timeout_seconds
     while True:
         try:
@@ -331,7 +331,8 @@ def _wait_endpoint_gone(sagemaker, timeout_seconds: int = 600) -> None:
             raise
         if time.monotonic() > deadline:
             raise TimeoutError(f"endpoint did not delete within {timeout_seconds}s")
-        time.sleep(5)
+        print("waiting for endpoint deletion...", flush=True)
+        time.sleep(30)
 
 
 def start(sagemaker, iam, wait: bool = True) -> str:
@@ -502,22 +503,42 @@ def _delete_with_retry(delete_fn, retries: int = 6) -> bool:
     return False
 
 
-def _wait_gateway_gone(ecs, timeout_seconds: int = 15 * 60) -> None:
+def _wait_gateway_gone(ecs, timeout_seconds: int = 30 * 60) -> None:
+    """Wait until the express service no longer exists or serves.
+
+    Service deletion is asynchronous and routinely exceeds 15 minutes. The
+    describe API keeps returning an INACTIVE record for a while even after the
+    delete has been accepted (and the URL already fails), so INACTIVE with no
+    error reason counts as gone; only an ACTIVE record keeps us waiting.
+    """
     deadline = time.monotonic() + timeout_seconds
     while True:
-        if _describe_gateway(ecs) is None:
+        service = _describe_gateway(ecs)
+        if service is None:
+            return
+        status = service.get("status") or {}
+        if status.get("statusCode") == "INACTIVE":
             return
         if time.monotonic() > deadline:
             raise TimeoutError(f"express service did not delete within {timeout_seconds}s")
-        time.sleep(_RETRY_SLEEP_SECONDS)
+        print("waiting for express service deletion...", flush=True)
+        time.sleep(30)
 
 
 def destroy_all(sagemaker, iam, ecs=None, ecr=None) -> list[str]:
     deleted: list[str] = []
     if ecs is not None and _describe_gateway(ecs) is not None:
-        ecs.delete_express_gateway_service(serviceArn=UI_SERVICE_ARN)
-        _wait_gateway_gone(ecs)
+        # The delete may already be in flight from an earlier partial run; a
+        # fresh delete, an in-flight INACTIVE service, and not-found are all fine.
+        # Note: this API reports a missing service as InvalidParameterException
+        # ("Resource not found: …"), not ResourceNotFoundException.
+        try:
+            ecs.delete_express_gateway_service(serviceArn=UI_SERVICE_ARN)
+        except ClientError as e:
+            if not (_is_code(e, "ResourceNotFoundException") or _is_not_found(e)):
+                raise
         deleted.append(UI_SERVICE_NAME)
+        _wait_gateway_gone(ecs)
     state = stop(sagemaker)
     if state == "deleted":
         deleted.append(ENDPOINT_NAME)

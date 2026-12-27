@@ -22,6 +22,7 @@ Fixes for errors you are most likely to hit, organized by where they occur. Each
 | UI shows "The summarizer endpoint is stopped" | Endpoint was deleted or never started | `uv run summarizer-endpoint start` (~6–8 min), then retry — this message is expected while stopped and costs nothing |
 | UI error while the endpoint is `InService` | Task-role or app-level issue | Check the ECS logs first: CloudWatch → `/aws/ecs/default/uds-summarizer-ui-*` log groups |
 | `deploy-ui` waits a long time before printing the URL | First service creation provisions infrastructure | Up to ~45 minutes on a cold account is normal; re-runs of `deploy-ui` are fast |
+| `destroy-all` fails with `TimeoutError: express service did not delete within 900s` | Express Mode service deletion is asynchronous and can exceed 15 min | Re-run `uv run summarizer-endpoint destroy-all` — current versions wait up to 30 min and resume cleanly after a partial run |
 
 ## Local workflow
 
