@@ -186,8 +186,10 @@ The same lifecycle is exposed as GitHub Actions + OIDC workflows (no stored keys
 holds dispatch-only start / stop / deploy-ui / destroy-all workflows (nightly
 stop cron ships commented out until the demo week ends). Configuration is via
 environment variables with the deployed values as defaults (`AWS_ACCOUNT_ID`,
-`SAGEMAKER_REGION`, `SERVING_MODEL_S3_URI`, `SAGEMAKER_DLC_IMAGE`, …) — see
-`docs/09-GITHUB_ACTIONS.md`.
+`SAGEMAKER_REGION`, `SERVING_MODEL_S3_URI`, `SAGEMAKER_DLC_IMAGE`, …) — full guide: `docs/04-INFERENCE.md` Part 2 (Steps 9–15);
+`docs/09-GITHUB_ACTIONS.md` is a pointer stub. Workflow files must exist on the
+repo default branch (`deployment/aws`) to be dispatchable; runs use this branch's
+code via `--ref sourangshupal/sagemaker-inference-deployment`.
 
 - SageMaker real-time endpoint `uds-summarizer-endpoint` on `ml.g4dn.xlarge`
   (us-east-1, on-demand ~$0.736/hr only while started). Serves

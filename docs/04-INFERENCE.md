@@ -269,17 +269,120 @@ aws ecs describe-express-gateway-service \
 
 ---
 
+## Part 2 — Operating the stack from GitHub Actions (Steps 9–15)
+
+Once Steps 0–8 work by hand, we wrap the same commands in workflows: same OIDC trust model as the training branch, short-lived credentials, no stored AWS keys. Students follow these steps in parallel after a short break.
+
+### Step 9 — Prerequisites for the Actions path
+
+| # | Requirement | Verify |
+|---|---|---|
+| 1 | Steps 0–8 done once: the serving artifact is in S3 and the CLI stack works | `uv run summarizer-endpoint status` |
+| 2 | Your GitHub OIDC subject format (pre/post July-2026 repos differ — same lesson as the training branch) | `gh api "repos/$GH_FULL" --jq '{created_at, owner_id: .owner.id, repo_id: .id}'` |
+| 3 | `gh` + `aws` CLIs | `gh auth status && aws sts get-caller-identity` |
+| 4 | The workflow files exist on the repo's **default branch** (`gh api repos/$GH_FULL --jq .default_branch` — the class repo uses `deployment/aws`). They are already there; if you fork, push `.github/workflows/` to your default branch once | `gh api repos/$GH_FULL/actions/workflows --jq '.workflows[].name'` |
+
+### Step 10 — Deploy the IAM stack
+
+`infra/aws-inference.yaml` creates one thing: a `GitHubRole` that only your repo+branch may assume, scoped to exactly the API calls the CLI makes. It reuses the OIDC provider from the training stack if you have one (pass its ARN), otherwise it creates one.
+
+```sh
+export AWS_REGION=us-east-1
+export AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+# Repos created after 2026-07-15 use the immutable-ID subject format:
+export GH_SUBJECT="you@<owner_id>/your-repo@<repo_id>"   # from Step 9 item 2
+
+aws cloudformation validate-template \
+  --template-body file://infra/aws-inference.yaml --query 'Description' --output text
+
+aws cloudformation deploy \
+  --template-file infra/aws-inference.yaml \
+  --stack-name uds-summarizer-inference \
+  --parameter-overrides \
+      GitHubRepository="$GH_SUBJECT" \
+      GitHubBranch="$(git branch --show-current)" \
+      GitHubOIDCProviderArn="" \
+  --capabilities CAPABILITY_IAM
+```
+
+**Verify:**
+
+```sh
+INFERENCE_ROLE_ARN=$(aws cloudformation describe-stacks --stack-name uds-summarizer-inference \
+  --query "Stacks[0].Outputs[?OutputKey=='GitHubRoleArn'].OutputValue" --output text)
+echo "$INFERENCE_ROLE_ARN"
+```
+
+### Step 11 — Set repository variables
+
+Nothing here is a secret — OIDC means there are no AWS access keys at all:
+
+```sh
+gh variable set INFERENCE_ROLE_ARN --repo "$GH_FULL" --body "$INFERENCE_ROLE_ARN"
+gh variable set AWS_ACCOUNT_ID --repo "$GH_FULL" --body "$AWS_ACCOUNT_ID"
+gh variable set AWS_REGION     --repo "$GH_FULL" --body "us-east-1"
+```
+
+**Verify:** `gh variable list --repo "$GH_FULL"` shows all three.
+
+### Step 12 — Prove OIDC with a canary (before anything billable)
+
+Run `OIDC canary (inference)` from the Actions tab (or `gh workflow run "OIDC canary (inference)" --ref "$(git branch --show-current)"`). It prints the assumed-role ARN and your token's real `sub` claim.
+
+**If it fails with `AccessDenied` on AssumeRoleWithWebIdentity:** your `GH_SUBJECT` is wrong. The canary's `sub` printout is ground truth — redeploy the stack with the corrected `GitHubRepository` override and re-run.
+
+### Step 13 — Run the four workflows
+
+All are `workflow_dispatch` only — nothing auto-runs on push. In the Actions tab, always pick **this branch** (`sourangshupal/sagemaker-inference-deployment`) in the branch dropdown so the class code executes.
+
+| Workflow | What it does | Typical duration |
+|---|---|---:|
+| **Start inference endpoint** | idempotent `start` + smoke-test invoke printing a summary | ~8–10 min (or ~1 min if already up) |
+| **Stop inference endpoint** | `stop` + `status` confirmation (`endpoint: None`) | <1 min |
+| **Deploy inference UI** | amd64 build → push immutable `gh-<sha>` tag → `deploy-ui --image-tag` (URL unchanged) | ~10–15 min |
+| **Destroy inference stack** | `destroy-all`, gated on typing `DESTROY` | ~10–15 min |
+
+**Demo order that works well:** Stop → refresh the browser (UI shows "endpoint is stopped") → Start → browser test → show the Destroy gate without running it (run it only when the demo week is truly over).
+
+### Step 14 — Enable the nightly auto-stop (only after the demo week)
+
+The stop workflow ships with a commented-out cron. When the demo week is over, uncomment it in `.github/workflows/inference-endpoint-stop.yml`:
+
+```yaml
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 2 * * *"    # 02:23 UTC nightly — outside class/demo hours
+```
+
+From then on, a forgotten endpoint never survives the night.
+
+### Step 15 — Cleanup (Actions path)
+
+```sh
+gh variable delete INFERENCE_ROLE_ARN --repo "$GH_FULL"
+aws cloudformation delete-stack --stack-name uds-summarizer-inference
+aws cloudformation wait stack-delete-complete --stack-name uds-summarizer-inference
+```
+
+> Deleting the stack does **not** stop the endpoint — run **Destroy inference stack** (or `uv run summarizer-endpoint destroy-all`) first if it is still up.
+
+---
+
 For common errors (quota, IAM, tag caching, DNS), see [08-TROUBLESHOOTING.md](08-TROUBLESHOOTING.md).
 
 ## Cheat sheet — every value in one place
 
 | Value | Where it comes from |
 |---|---|
-| `ACCOUNT_ID` | `aws sts get-caller-identity` (Step 1) |
+| `ACCOUNT_ID` / `AWS_REGION` | `aws sts get-caller-identity` / your choice (Step 1) |
 | Source `model.tar.gz` S3 URI | your training job's `ModelArtifacts.S3ModelArtifacts` (Step 2) |
-| `model-with-code.tar.gz` S3 URI | your choice — must match `MODEL_S3_URI` in `deploy.py` |
-| Endpoint name / config / model | constants in `src/summarizer/serving/deploy.py` |
-| UI image tag | you choose a fresh immutable tag per build (Step 5) |
+| `model-with-code.tar.gz` S3 URI | your choice — must match `SERVING_MODEL_S3_URI` (Step 1) |
+| Endpoint / model / config / role names | env vars at the top of `src/summarizer/serving/deploy.py` |
+| UI image tag | fresh immutable tag per build (Step 5) |
 | Public UI URL | printed by `deploy-ui`; stable across image updates |
+| `GH_SUBJECT` | `gh api repos/…` + the July-2026 format rule (Step 9) |
+| `INFERENCE_ROLE_ARN` | stack output, Step 10 |
+| Repo variables | Step 11 |
 
-For the training side that produces the source artifact, see [03-SAGEMAKER.md](03-SAGEMAKER.md). For the pipeline design the serving code reuses, see [01-PROJECT.md](01-PROJECT.md).
+For the training side that produces the source artifact, see [03-SAGEMAKER.md](03-SAGEMAKER.md). For the pipeline design the serving code reuses, see [01-PROJECT.md](01-PROJECT.md). The GitHub Actions deep-dive has been merged into this guide — [09-GITHUB_ACTIONS.md](09-GITHUB_ACTIONS.md) is now just a pointer to Steps 9–15.
