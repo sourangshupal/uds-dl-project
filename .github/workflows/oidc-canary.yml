@@ -1,0 +1,22 @@
+name: OIDC canary (inference)
+# 30-second proof that the inference GitHubRole trust policy matches YOUR repo's
+# OIDC subject, before any billable workflow runs. See docs/09-GITHUB_ACTIONS.md.
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  whoami:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.INFERENCE_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - run: aws sts get-caller-identity
+      - name: Print the real OIDC subject (diagnostic only)
+        run: |
+          token=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          jq -R 'split(".")[1] | @base64d | fromjson | .sub' <<< "$token"
