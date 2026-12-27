@@ -34,7 +34,7 @@ The deploy CLI is env-var configured (`src/summarizer/serving/deploy.py`), so CI
 | 3 | `gh` + `aws` CLIs, repo pushed to **your** GitHub account | `gh auth status && aws sts get-caller-identity` |
 | 4 | This branch checked out | `git branch --show-current` |
 
-> Workflows only get a "Run workflow" button when they also exist on the **default branch** (`main`). Either merge this branch to `main` first (`git push origin HEAD:main` — recommended for a class) or skip the button and trigger via `gh workflow run ... --ref <branch>`.
+> Workflows only get a "Run workflow" button when they also exist on the repository's **default branch** (check yours with `gh api repos/$GH_FULL --jq .default_branch` — it is `deployment/aws` for the class repo, not `main`). Either push this branch's `.github/workflows/` to the default branch once, or skip the button and trigger via `gh api …/actions/workflows/<file>.yml/dispatches -f ref=<branch>`.
 
 ---
 
