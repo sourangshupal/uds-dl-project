@@ -112,6 +112,11 @@ def test_inference_cloudformation_template():
                 if isinstance(s["Resource"], list) else [s["Resource"]])]
     assert any(":endpoint/" in r for r in resources)
     assert any(":endpoint-config/" in r for r in resources)
+    # UpdateExpressGatewayService registers a new task definition revision.
+    actions = [a for s in (template["Resources"]["GitHubRole"]["Properties"]
+                           ["Policies"][0]["PolicyDocument"]["Statement"])
+               for a in (s.get("Action") or [])]
+    assert "ecs:RegisterTaskDefinition" in actions
 
 
 def test_workflows_call_cli_and_gate_destruction():

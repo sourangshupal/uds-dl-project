@@ -90,11 +90,16 @@ Resources:
                          ecr:InitiateLayerUpload, ecr:PutImage, ecr:UploadLayerPart,
                          ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:ListImages]
                 Resource: !Sub 'arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${UiEcrRepository}'
-              # ECS Express Mode service lifecycle.
+              # ECS Express Mode service lifecycle (updates register a new task
+              # definition revision, so that action is required too).
               - Effect: Allow
                 Action: [ecs:CreateExpressGatewayService, ecs:DescribeExpressGatewayService,
                          ecs:UpdateExpressGatewayService, ecs:DeleteExpressGatewayService]
                 Resource: !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:service/default/uds-summarizer-*'
+              - Effect: Allow
+                Action: [ecs:RegisterTaskDefinition, ecs:DeregisterTaskDefinition,
+                         ecs:DescribeTaskDefinition, ecs:TagResource]
+                Resource: !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/default-uds-summarizer-*'
 Outputs:
   GitHubRoleArn:
     Value: !GetAtt GitHubRole.Arn
