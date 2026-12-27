@@ -2,7 +2,11 @@
 
 The GitHub Actions content for the inference stack has been merged into the main deployment guide so students can follow **one document** in parallel, the same way `04-AWS.md` works on the training branch.
 
-→ **[04-INFERENCE.md](04-INFERENCE.md), Part 2 — Steps 9–15**: IAM stack deploy, repo variables, OIDC canary, the four workflows (start / stop / deploy UI / destroy), the nightly auto-stop cron, and cleanup.
+→ **[04-INFERENCE.md](04-INFERENCE.md)** — the single guide students follow:
+- **Part 1, Steps 0–6**: build & deploy (artifact → endpoint → invoke → UI → browser test)
+- **Part 2, Steps 7–8**: day-to-day operation (stop/start billing control, UI updates via new image tags)
+- **Part 3, Steps 9–15**: GitHub Actions (IAM stack, repo variables, canary, the four workflows, nightly cron, cleanup)
+- **Part 4, Step 16**: full teardown (`destroy-all`)
 
 Quick reference:
 
