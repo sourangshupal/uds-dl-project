@@ -1,0 +1,50 @@
+name: Deploy inference UI
+# Build the Streamlit UI image for linux/amd64, push an immutable tag to ECR,
+# and update/create the ECS Express Mode service. The public URL stays stable.
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Immutable image tag to push (default gh-<sha>)"
+        required: false
+        type: string
+permissions:
+  id-token: write
+  contents: read
+env:
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+  SAGEMAKER_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.INFERENCE_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+      - name: Resolve image tag
+        run: |
+          TAG="${{ inputs.image_tag }}"
+          [ -z "$TAG" ] && TAG="gh-${GITHUB_SHA::7}"
+          echo "IMAGE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "Using image tag: $TAG"
+      - name: Log in to ECR
+        run: |
+          REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${SAGEMAKER_REGION}.amazonaws.com"
+          aws ecr get-login-password --region "$SAGEMAKER_REGION" \
+            | docker login --username AWS --password-stdin "$REGISTRY"
+      - name: Build and push UI image
+        run: |
+          REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${SAGEMAKER_REGION}.amazonaws.com"
+          docker build --platform linux/amd64 -f docker/Dockerfile.ui \
+            -t "$REGISTRY/uds-summarizer-ui:${IMAGE_TAG}" .
+          docker push "$REGISTRY/uds-summarizer-ui:${IMAGE_TAG}"
+      - name: Deploy ECS Express Mode service
+        run: uv run summarizer-endpoint deploy-ui --image-tag "$IMAGE_TAG"
