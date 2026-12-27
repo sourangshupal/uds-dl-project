@@ -65,6 +65,13 @@ Resources:
                 Action: [sagemaker:CreateEndpointConfig, sagemaker:DescribeEndpointConfig,
                          sagemaker:DeleteEndpointConfig]
                 Resource: !Sub 'arn:${AWS::Partition}:sagemaker:${AWS::Region}:${AWS::AccountId}:endpoint-config/uds-summarizer-*'
+              # CreateEndpoint is evaluated against BOTH the endpoint and the
+              # endpoint-config ARN — SageMaker requires permission on both.
+              - Effect: Allow
+                Action: [sagemaker:CreateEndpoint]
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:sagemaker:${AWS::Region}:${AWS::AccountId}:endpoint/uds-summarizer-*'
+                  - !Sub 'arn:${AWS::Partition}:sagemaker:${AWS::Region}:${AWS::AccountId}:endpoint-config/uds-summarizer-*'
               - Effect: Allow
                 Action: [sagemaker:CreateEndpoint, sagemaker:DescribeEndpoint,
                          sagemaker:DeleteEndpoint, sagemaker:UpdateEndpoint, sagemaker:ListTags]

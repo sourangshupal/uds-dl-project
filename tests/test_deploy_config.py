@@ -101,6 +101,17 @@ def test_inference_cloudformation_template():
     assert "CreateOIDCProvider" in template["Conditions"]
     outputs = template["Outputs"]
     assert "GitHubRoleArn" in outputs
+    # SageMaker evaluates CreateEndpoint against the endpoint-config ARN too —
+    # the role must allow it on both resource types or CI endpoint creation fails.
+    create_statements = [
+        s for s in (template["Resources"]["GitHubRole"]["Properties"]["Policies"][0]
+                    ["PolicyDocument"]["Statement"])
+        if "sagemaker:CreateEndpoint" in (s.get("Action") or [])
+    ]
+    resources = [r for s in create_statements for r in (s["Resource"]
+                if isinstance(s["Resource"], list) else [s["Resource"]])]
+    assert any(":endpoint/" in r for r in resources)
+    assert any(":endpoint-config/" in r for r in resources)
 
 
 def test_workflows_call_cli_and_gate_destruction():
