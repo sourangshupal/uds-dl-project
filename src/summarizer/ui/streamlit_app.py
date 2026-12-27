@@ -39,8 +39,8 @@ def friendly_error(exc: Exception) -> str:
 def main() -> None:
     import streamlit as st
 
-    st.set_page_config(page_title="News Summarizer", page_icon="📰")
-    st.title("News Summarizer")
+    st.set_page_config(page_title="CNN DailyMail News Summarizer App", page_icon="📰")
+    st.title("FLAN-T5 News Summarizer App")
     st.caption(f"Fine-tuned FLAN-T5 served via SageMaker. Maximum {MAX_TEXT_CHARS:,} characters.")
 
     try:
